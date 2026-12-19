@@ -1,0 +1,24 @@
+# NOTE: Pin actions to full commit SHAs after first successful run
+# (e.g. actions/checkout@v4 -> actions/checkout@<full-commit-sha>).
+# Do not invent SHAs — look them up for the exact release being pinned.
+name: Analytics
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: analytics
+  cancel-in-progress: false
+
+jobs:
+  analytics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Blocked (M5)
+        run: |
+          echo "::error::Blocked: M5 not implemented in M0+M1 (see docs)"
+          exit 1

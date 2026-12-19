@@ -1,0 +1,16 @@
+* text=auto eol=lf
+
+# Binary media / model files
+*.mp4 binary
+*.mov binary
+*.wav binary
+*.mp3 binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.onnx binary
+*.pt binary
+*.pth binary
+*.srt.work binary

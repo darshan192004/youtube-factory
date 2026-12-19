@@ -1,0 +1,13 @@
+languages:
+  en:
+    enabled: true
+    name: English
+    words_per_minute: 150
+  hi:
+    enabled: true
+    name: Hindi
+    words_per_minute: 140
+  gu:
+    enabled: true
+    name: Gujarati
+    words_per_minute: 140

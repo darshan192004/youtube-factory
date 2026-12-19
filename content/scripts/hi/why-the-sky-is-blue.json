@@ -1,0 +1,35 @@
+{
+  "topic_slug": "why-the-sky-is-blue",
+  "language": "hi",
+  "fmt": "shorts",
+  "title": "Why the Sky Is Blue",
+  "hook": "क्या आपने कभी Why the Sky Is Blue के बारे में सोचा है? आइए, प्रमाणों के आधार पर समझते हैं।",
+  "intro": "अगले एक मिनट में हम Why the Sky Is Blue को केवल विश्वसनीय स्रोतों के आधार पर देखेंगे।",
+  "scenes": [
+    {
+      "id": "s1",
+      "narration": "सबसे पहले, मुख्य बात यह है: Sunlight entering Earth's atmosphere is scattered by tiny air molecules in all directions.",
+      "visual_direction": "simple animated title card",
+      "narration_direction": "documentary, natural pace",
+      "claim_refs": [
+        "c1"
+      ]
+    },
+    {
+      "id": "s2",
+      "narration": "सबसे पहले, मुख्य बात यह है: Short blue wavelengths are scattered much more strongly than other colours — Rayleigh scattering — so the sky appears blue.",
+      "visual_direction": "simple animated title card",
+      "narration_direction": "documentary, natural pace",
+      "claim_refs": [
+        "c2"
+      ]
+    }
+  ],
+  "ending": "यही प्रमाणित जानकारी है — कोई कल्पना नहीं, केवल तथ्य।",
+  "cta": "ऐसे ही छोटे वृत्तचित्रों के लिए जुड़ें।",
+  "sources": [
+    "https://example.org/sky"
+  ],
+  "estimated_duration_seconds": 39.9,
+  "provider": "mock"
+}

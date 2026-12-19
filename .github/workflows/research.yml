@@ -1,0 +1,56 @@
+# NOTE: Pin actions to full commit SHAs after first successful run
+# (e.g. actions/checkout@v4 -> actions/checkout@<full-commit-sha>).
+# Do not invent SHAs — look them up for the exact release being pinned.
+name: Research
+
+on:
+  # 02:30 UTC = 08:00 IST (UTC+5:30)
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+# contents: write is needed to commit text records back to the repository.
+# The commit message contains [skip ci] so bot commits do not loop workflows.
+permissions:
+  contents: write
+
+concurrency:
+  group: research
+  cancel-in-progress: false
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Run research
+        run: python scripts/run_research.py
+
+      # Commit text records only; no media artifacts are uploaded.
+      - name: Commit research results if changed
+        shell: bash
+        run: |
+          if [ -z "$(git status --porcelain -- content records)" ]; then
+            echo "No changes in content/ or records/ - nothing to commit."
+            exit 0
+          fi
+          git status --porcelain -- content records
+          git add -- content records
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "research: add new topic candidates [skip ci]"
+          git push

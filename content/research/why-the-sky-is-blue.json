@@ -1,0 +1,45 @@
+{
+  "topic_slug": "why-the-sky-is-blue",
+  "title": "Why the Sky Is Blue",
+  "sources": [
+    {
+      "url": "https://example.org/sky",
+      "title": "Why the Sky Is Blue (synthetic source)",
+      "accessed_at": "2026-01-01T00:00:00Z",
+      "kind": "secondary"
+    }
+  ],
+  "claims": [
+    {
+      "id": "c1",
+      "text": "Sunlight entering Earth's atmosphere is scattered by tiny air molecules in all directions.",
+      "source_urls": [
+        "https://example.org/sky"
+      ],
+      "confidence": 0.9,
+      "verification_notes": "Cited synthetic source.",
+      "include": true
+    },
+    {
+      "id": "c2",
+      "text": "Short blue wavelengths are scattered much more strongly than other colours — Rayleigh scattering — so the sky appears blue.",
+      "source_urls": [
+        "https://example.org/sky"
+      ],
+      "confidence": 0.9,
+      "verification_notes": "Cited synthetic source.",
+      "include": true
+    },
+    {
+      "id": "c3",
+      "text": "The sky is blue because it reflects the ocean.",
+      "source_urls": [],
+      "confidence": 0.1,
+      "verification_notes": "Excluded: unsupported myth, no source.",
+      "include": false
+    }
+  ],
+  "disagreements": [],
+  "uncertain_claims": [],
+  "created_at": "2026-01-01T00:00:00Z"
+}

@@ -1,0 +1,15 @@
+# M3 (not implemented in M0+M1): procedural FFmpeg/PIL/SVG visuals first.
+rendering:
+  shorts:
+    width: 1080
+    height: 1920
+    max_seconds: 60
+  long_form:
+    width: 1920
+    height: 1080
+    min_minutes: 5
+    target_minutes: 7
+  video_codec: libx264
+  audio_codec: aac
+  music_ducking: true
+  require_quality_check: true

@@ -1,0 +1,18 @@
+# M2 (not implemented in M0+M1): benchmark on the GitHub runner decides.
+# No voice names are asserted here until docs/TTS_BENCHMARK.md has measured results.
+tts:
+  provider: null
+  style: documentary
+  speaking_speed: natural
+  emotion: subtle
+  chunk_by_scene: true
+  voices:
+    en:
+      male: null
+      female: null
+    hi:
+      male: null
+      female: null
+    gu:
+      male: null
+      female: null

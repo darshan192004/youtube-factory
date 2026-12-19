@@ -1,0 +1,127 @@
+"""OpenRouter free-only adapter.
+
+Hard rules: model ids must be `:free` variants (checked client-side before
+any call), the API key comes from OPENROUTER_API_KEY and is never logged,
+retries apply only to 429/5xx with exponential backoff, and there is no
+paid fallback — exhaustion raises ProviderUnavailable.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+from collections.abc import Callable
+from typing import Any
+
+import httpx
+
+from youtube_factory.common.errors import PaidServiceBlocked, ProviderUnavailable
+from youtube_factory.common.logging import redact
+from youtube_factory.providers.ai.base import CompletionResult
+from youtube_factory.research.reports import ResearchReport
+from youtube_factory.scripting.scripts import Scene, Script
+
+logger = logging.getLogger(__name__)
+API_BASE = "https://openrouter.ai/api/v1"
+
+
+class OpenRouterProvider:
+    name = "openrouter"
+
+    def __init__(self, api_key: str | None = None, models: list[str] | None = None,
+                 client: httpx.Client | None = None, max_retries: int = 3,
+                 timeout: float = 60.0, sleeper: Callable[[float], None] = time.sleep):
+        self.api_key = api_key if api_key is not None else os.environ.get("OPENROUTER_API_KEY", "")
+        self.models = models or []
+        if not self.models:
+            raise ProviderUnavailable("no OpenRouter model configured (config must list free models only)")
+        for model in self.models:
+            if not model.endswith(":free"):
+                raise PaidServiceBlocked(
+                    f"model '{model}' is not a :free variant; zero-cost policy blocks paid models")
+        if not self.api_key:
+            raise ProviderUnavailable(
+                "OPENROUTER_API_KEY is not set (GitHub Secret required); refusing paid fallback")
+        self.max_retries = max_retries
+        self.timeout = timeout
+        self.sleeper = sleeper
+        self._client = client or httpx.Client(timeout=timeout)
+        self._owns_client = client is None
+
+    def _headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+
+    def list_free_models(self) -> list[str]:
+        """Query the public model list; keep only free variants."""
+        resp = self._client.get(f"{API_BASE}/models", headers=self._headers(), timeout=self.timeout)
+        resp.raise_for_status()
+        ids: list[str] = []
+        for item in resp.json().get("data", []):
+            pricing = item.get("pricing", {})
+            if item.get("id", "").endswith(":free") or (
+                pricing.get("prompt") in ("0", 0) and pricing.get("completion") in ("0", 0)
+            ):
+                ids.append(item["id"])
+        return ids
+
+    def complete_json(self, prompt: str) -> CompletionResult:
+        last_error: Exception | None = None
+        for attempt in range(self.max_retries + 1):
+            try:
+                resp = self._client.post(
+                    f"{API_BASE}/chat/completions",
+                    headers=self._headers(),
+                    json={"model": self.models[0],
+                          "messages": [{"role": "user", "content": prompt}],
+                          "response_format": {"type": "json_object"}},
+                    timeout=self.timeout,
+                )
+                if resp.status_code == 429 or resp.status_code >= 500:
+                    raise ProviderUnavailable(f"provider busy (HTTP {resp.status_code})")
+                resp.raise_for_status()
+                payload: dict[str, Any] = resp.json()
+                content = payload["choices"][0]["message"]["content"]
+                data = json.loads(content)
+                if not isinstance(data, dict):
+                    raise ProviderUnavailable("provider returned non-object JSON")
+                usage = {k: int(v) for k, v in (payload.get("usage") or {}).items()
+                         if isinstance(v, int)}
+                logger.info("openrouter usage model=%s usage=%s", self.models[0], usage)
+                return CompletionResult(data=data, model=self.models[0], usage=usage)
+            except (ProviderUnavailable, httpx.HTTPStatusError, httpx.HTTPError, json.JSONDecodeError, KeyError) as e:
+                last_error = e
+                if attempt < self.max_retries:
+                    self.sleeper(0.5 * (2 ** attempt))
+                    continue
+                raise ProviderUnavailable(
+                    f"OpenRouter request failed after retries: {redact(str(e))}") from e
+        raise ProviderUnavailable(f"OpenRouter request failed: {redact(str(last_error))}")
+
+    def build_script(self, report: ResearchReport, language: str, fmt: str) -> Script:
+        included = [c for c in report.claims if c.include]
+        prompt = (
+            "Write an original documentary script as JSON with keys: title, hook, intro, "
+            "scenes (list of {id, narration, visual_direction, narration_direction, claim_refs}), "
+            "ending, cta. Use this language naturally (not literal translation): "
+            f"{language}. Format: {fmt}. Topic: {report.title}. "
+            "Use ONLY these verified claims: " +
+            "; ".join(f"[{c.id}] {c.text}" for c in included)
+        )
+        result = self.complete_json(prompt)
+        d = result.data
+        script = Script(
+            topic_slug=report.topic_slug, language=language, fmt=fmt,
+            title=str(d.get("title") or report.title), hook=str(d.get("hook") or ""),
+            intro=str(d.get("intro") or ""),
+            scenes=[Scene(**s) for s in d.get("scenes", [])],  # type: ignore[arg-type]
+            ending=str(d.get("ending") or ""), cta=str(d.get("cta") or ""),
+            sources=[s.url for s in report.sources], provider="openrouter",
+        )
+        script.estimated_duration_seconds = script.estimate_duration()
+        return script
+
+    def close(self) -> None:
+        if self._owns_client:
+            self._client.close()

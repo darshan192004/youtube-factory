@@ -1,0 +1,57 @@
+{
+  "title": "Why the Sky Is Blue",
+  "category": "science",
+  "slug": "why-the-sky-is-blue",
+  "discovery_date": "2026-01-01T00:00:00Z",
+  "sources": [
+    "https://example.org/sky"
+  ],
+  "signals": {
+    "current_interest_proxy": 60.0,
+    "search_interest_proxy": 60.0,
+    "audience_relevance": 70.0,
+    "competition_proxy": 40.0,
+    "retention_potential": 70.0,
+    "visual_potential": 60.0,
+    "research_quality": 80.0,
+    "evergreen": 90.0,
+    "language_suitability": 80.0,
+    "production_ease": 80.0
+  },
+  "suggested_format": "shorts",
+  "language_editions": [
+    "en",
+    "hi",
+    "gu"
+  ],
+  "research_status": "researched",
+  "selection_status": "selected",
+  "score": 68.5,
+  "score_explanation": [
+    "score=68.5 (estimate; search/competition figures are proxy metrics, not measured YouTube data)",
+    "minimum_score=70; eligible=False",
+    "breakdown (weighted): current_interest_proxy=9.0, search_interest_proxy=9.0, audience_relevance=10.5, competition_proxy=3.0, retention_potential=10.5, visual_potential=6.0, research_quality=8.0, evergreen=4.5, language_suitability=4.0, production_ease=4.0"
+  ],
+  "score_result": {
+    "slug": "why-the-sky-is-blue",
+    "score": 68.5,
+    "total": 68.5,
+    "breakdown": {
+      "current_interest_proxy": 9.0,
+      "search_interest_proxy": 9.0,
+      "audience_relevance": 10.5,
+      "competition_proxy": 3.0,
+      "retention_potential": 10.5,
+      "visual_potential": 6.0,
+      "research_quality": 8.0,
+      "evergreen": 4.5,
+      "language_suitability": 4.0,
+      "production_ease": 4.0
+    },
+    "explanation": [
+      "score=68.5 (estimate; search/competition figures are proxy metrics, not measured YouTube data)",
+      "minimum_score=70; eligible=False",
+      "breakdown (weighted): current_interest_proxy=9.0, search_interest_proxy=9.0, audience_relevance=10.5, competition_proxy=3.0, retention_potential=10.5, visual_potential=6.0, research_quality=8.0, evergreen=4.5, language_suitability=4.0, production_ease=4.0"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+# Publishing stays disabled in settings.yaml until credentials + private testing pass (M4).
+publishing:
+  privacy_levels:
+    - private
+    - unlisted
+    - public
+    - scheduled
+  default_privacy: private

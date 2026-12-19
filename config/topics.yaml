@@ -1,0 +1,22 @@
+topics:
+  categories:
+    - science
+    - technology
+    - history
+    - geography
+    - space
+    - nature
+    - inventions
+    - engineering
+    - culture
+    - education
+  daily_topic_count: 1
+  weekly_production_count: 7
+  duplicate_avoidance_days: 90
+  duplicate_similarity_threshold: 0.8
+  preferred_format: shorts
+  rss_feeds: []
+  wikipedia:
+    languages:
+      - en
+    limit: 10

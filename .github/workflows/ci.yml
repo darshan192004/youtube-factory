@@ -1,0 +1,44 @@
+# NOTE: Pin actions to full commit SHAs after first successful run
+# (e.g. actions/checkout@v4 -> actions/checkout@<full-commit-sha>).
+# Do not invent SHAs — look them up for the exact release being pinned.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Lint with ruff
+        run: ruff check .
+
+      - name: Validate config
+        run: python scripts/validate_config.py
+
+      - name: Check for secrets
+        run: python scripts/check_no_secrets.py
+
+      - name: Run tests
+        run: python -m pytest

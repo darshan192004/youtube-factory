@@ -1,0 +1,49 @@
+project:
+  name: youtube-factory
+  timezone: Asia/Kolkata
+  default_languages:
+    - en
+    - hi
+    - gu
+
+budget:
+  mode: zero_cost_only
+  allow_paid_services: false
+  allow_paid_fallbacks: false
+  stop_on_quota_exhaustion: true
+
+storage:
+  backend: git_repository
+  database_enabled: false
+  object_storage_enabled: false
+  store_video_permanently: false
+  store_audio_permanently: false
+  store_images_permanently: false
+  commit_scripts: true
+  commit_research: true
+  commit_metadata: true
+  commit_publishing_records: true
+  commit_analytics: true
+
+content:
+  documentary_style: true
+  shorts_enabled: true
+  long_form_enabled: true
+  long_form_min_minutes: 5
+  target_long_form_minutes: 7
+  shorts_max_seconds: 60
+  minimum_topic_score: 70
+
+publishing:
+  enabled: false
+  initial_privacy: private
+  automatic_publication: false
+  require_quality_check: true
+  upload_all_languages: true
+
+cleanup:
+  enabled: true
+  cleanup_on_success: true
+  cleanup_on_failure: true
+  upload_workflow_artifacts: false
+  keep_model_cache: false
