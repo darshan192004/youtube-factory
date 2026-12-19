@@ -92,13 +92,22 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
+    # Persist to a gitignored local file so the user can copy values into
+    # GitHub Secrets. Values are never printed to the terminal/log.
+    local_env = Path(__file__).resolve().parents[1] / ".env.local"
+    local_env.write_text(
+        f"YOUTUBE_CLIENT_ID={client_id}\n"
+        f"YOUTUBE_CLIENT_SECRET={client_secret}\n"
+        f"YOUTUBE_REFRESH_TOKEN={tokens.refresh_token}\n",
+        encoding="utf-8",
+    )
     print()
-    print("Done. Token values were NOT printed above. Store them only in GitHub Secrets")
-    print("(repo Settings > Secrets and variables > Actions):")
-    print("  YOUTUBE_CLIENT_ID")
-    print("  YOUTUBE_CLIENT_SECRET")
-    print("  YOUTUBE_REFRESH_TOKEN   <- the refresh token from this exchange")
-    print("Copy each value from your own secure source; never commit them.")
+    print("Done. Token values were NOT printed above; they were written to .env.local")
+    print("(gitignored — never commit it). Next:")
+    print("  1. Open https://github.com/darshan192004/youtube-factory/settings/secrets/actions")
+    print("  2. Add YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN")
+    print("     using the values from .env.local.")
+    print("  3. Delete .env.local from this machine.")
     return 0
 
 
