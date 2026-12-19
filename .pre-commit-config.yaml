@@ -1,0 +1,33 @@
+# Local hooks only (no third-party hook repos to download/audit).
+# pre-commit stage: fast checks. pre-push stage: full test suite.
+# Setup:  pip install pre-commit && pre-commit install && pre-commit install --hook-type pre-push
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: python -m ruff check
+        language: system
+        types: [python]
+        stages: [pre-commit]
+      - id: validate-config
+        name: validate config
+        entry: python scripts/validate_config.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+      - id: check-no-secrets
+        name: scan for secrets
+        entry: python scripts/check_no_secrets.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+      - id: pytest
+        name: pytest (full suite)
+        entry: python -m pytest -q
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
