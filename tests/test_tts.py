@@ -214,10 +214,13 @@ def test_voice_map_null_and_missing_handling():
     assert voices.voice_for("gu", "male") is None
 
 
-def test_voice_map_from_repo_config_all_null():
+def test_voice_map_from_repo_config_en_configured_indic_blocked():
+    """English voice is benchmarked+configured; hi/gu stay blocked until a viable free voice exists."""
     repo_root = Path(__file__).resolve().parent.parent
     voices = VoiceMap.from_config_tts_yaml(repo_root / "config" / "tts.yaml")
-    for language in ("en", "hi", "gu"):
+    assert voices.voice_for("en", "male") == "en_US-lessac-medium"
+    assert voices.voice_for("en", "female") == "en_US-lessac-medium"
+    for language in ("hi", "gu"):
         for gender in ("male", "female"):
             assert voices.voice_for(language, gender) is None
 

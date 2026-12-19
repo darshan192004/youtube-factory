@@ -105,6 +105,130 @@ def build_render_command(ffmpeg: str, scene_pngs: list[Path],
     return cmd
 
 
+def build_animated_render_command(
+    ffmpeg: str,
+    scene_pngs: list[Path],
+    scene_durations: list[float],
+    audio_wav: Path,
+    out_mp4: Path,
+    size: tuple[int, int] = (1920, 1080),
+    srt_path: Path | None = None,
+    fps: int = 30,
+    transition_seconds: float = 0.7,
+    zoom_amount: float = 0.12,
+) -> list[str]:
+    """Build an animated (Ken Burns + crossfade) ffmpeg argv (pure function).
+
+    Each scene PNG becomes a motion stream via ``zoompan`` (odd scenes
+    zoom in, even scenes zoom out, alternating for variety) and consecutive
+    scene streams are blended with ``xfade`` crossfades. CPU-only filters.
+
+    Notes on precision (all deterministic, testable without running ffmpeg):
+
+    * Inputs use ``-loop 1 -t <duration> -framerate <fps>``, which already
+      yields exactly ``fps * duration`` input frames per scene.
+    * ``zoompan`` therefore uses ``d=1``: with a looped input, ``d`` frames
+      are emitted *per input frame*, so ``d=fps*duration`` would multiply the
+      length by the input frame count. ``d=1`` produces exactly one animated
+      output frame per input frame.
+    * ``zrate = zoom_amount / frames`` (frames = ``fps * duration``) ramps the
+      zoom from 1.0 to ``1 + zoom_amount`` across the whole scene, instead of
+      completing in the first couple of frames.
+    * xfade offsets are cumulative: transition ``k`` starts at
+      ``sum(durations[:k]) - transition_seconds * k``.
+    """
+    if not ffmpeg or not str(ffmpeg).strip():
+        raise ValueError("ffmpeg binary path is required")
+    if not scene_pngs:
+        raise ValueError("at least one scene PNG is required")
+    if len(scene_pngs) != len(scene_durations):
+        raise ValueError(
+            f"scene_pngs length {len(scene_pngs)} does not match "
+            f"scene_durations length {len(scene_durations)}"
+        )
+    width, height = size
+    if width <= 0 or height <= 0:
+        raise ValueError(f"size must be positive, got {size}")
+    if int(fps) <= 0:
+        raise ValueError(f"fps must be positive, got {fps}")
+    if float(zoom_amount) <= 0:
+        raise ValueError(f"zoom_amount must be positive, got {zoom_amount}")
+    if float(transition_seconds) < 0:
+        raise ValueError(
+            f"transition_seconds must be non-negative, got {transition_seconds}"
+        )
+    for duration in scene_durations:
+        if float(duration) <= 0:
+            raise ValueError(f"scene durations must be positive, got {duration!r}")
+
+    fps_int = int(fps)
+    durations = [float(d) for d in scene_durations]
+    # A transition must fit inside both neighbouring scenes, so clamp it.
+    ts = min(float(transition_seconds), min(d / 2.0 for d in durations))
+    zmax = 1.0 + float(zoom_amount)
+    frames_list = [round(fps_int * d) for d in durations]
+    zrates = [float(zoom_amount) / frames for frames in frames_list]
+
+    cmd: list[str] = [str(ffmpeg), "-y"]
+    for png, duration in zip(scene_pngs, durations, strict=True):
+        cmd += [
+            "-loop", "1",
+            "-framerate", str(fps_int),
+            "-t", f"{duration:.3f}",
+            "-i", str(png),
+        ]
+    audio_index = len(scene_pngs)
+    cmd += ["-i", str(audio_wav)]
+
+    parts: list[str] = []
+    for i, (zrate, frames) in enumerate(zip(zrates, frames_list)):
+        if i % 2 == 1:
+            # Odd scenes: slow zoom-in from 1.0 up to zmax.
+            zexpr = f"min(zoom+{zrate:.6f},{zmax})"
+        else:
+            # Even scenes: slow zoom-out from zmax back to 1.0 (on is the
+            # output frame counter; zoom carries across looped input frames).
+            zexpr = f"if(eq(on,0),{zmax},max(zoom-{zrate:.6f},1))"
+        parts.append(
+            f"[{i}:v]zoompan=z='{zexpr}':x='iw/2-(iw/zoom/2)':"
+            f"y='ih/2-(ih/zoom/2)':d=1:s={width}x{height}:fps={fps_int}[v{i}]"
+        )
+
+    scene_count = len(durations)
+    if scene_count == 1:
+        vlabel = "v0"
+    else:
+        prev = "v0"
+        for k in range(1, scene_count):
+            offset = sum(durations[:k]) - ts * k
+            label = "v" if k == scene_count - 1 else f"x{k}"
+            parts.append(
+                f"[{prev}][v{k}]xfade=transition=fade:duration={ts:.3f}:"
+                f"offset={offset:.3f}[{label}]"
+            )
+            prev = label
+        vlabel = "v"
+
+    if srt_path is not None:
+        parts.append(f"[{vlabel}]subtitles={_escape_subtitle_path(srt_path)}[vs]")
+        vlabel = "vs"
+    filter_complex = ";".join(parts)
+
+    cmd += [
+        "-filter_complex", filter_complex,
+        "-map", f"[{vlabel}]",
+        "-map", f"{audio_index}:a:0",
+        "-c:v", "libx264",
+        "-c:a", "aac",
+        "-b:a", "128k",
+        "-pix_fmt", "yuv420p",
+        "-r", str(fps_int),
+        "-movflags", "+faststart",
+        str(out_mp4),
+    ]
+    return cmd
+
+
 def render_video(scene_pngs: list[Path] | str | os.PathLike,
                  scene_durations: list[float] | list[Path],
                  audio_wav: Path | list[float],
@@ -113,7 +237,10 @@ def render_video(scene_pngs: list[Path] | str | os.PathLike,
                  srt_path: Path | None = None,
                  fps: int = 30,
                  ffmpeg: str | None = None,
-                 timeout: float = 1800) -> Path:
+                 timeout: float = 1800,
+                 animated: bool = False,
+                 transition_seconds: float = 0.7,
+                 zoom_amount: float = 0.12) -> Path:
     """Render a video with ffmpeg. Raises ProviderUnavailable if missing.
 
     Primary calling convention is keyword-based as declared above. For
@@ -154,10 +281,17 @@ def render_video(scene_pngs: list[Path] | str | os.PathLike,
     audio_path = Path(audio_wav)  # type: ignore[arg-type]
     out_path = Path(out_mp4)
 
-    args = build_render_command(
-        resolved_ffmpeg, png_list, duration_list, audio_path, out_path, size,
-        srt_path=srt_path, fps=fps,
-    )
+    if animated:
+        args = build_animated_render_command(
+            resolved_ffmpeg, png_list, duration_list, audio_path, out_path,
+            size, srt_path=srt_path, fps=fps,
+            transition_seconds=transition_seconds, zoom_amount=zoom_amount,
+        )
+    else:
+        args = build_render_command(
+            resolved_ffmpeg, png_list, duration_list, audio_path, out_path,
+            size, srt_path=srt_path, fps=fps,
+        )
 
     for input_path in [*png_list, audio_path]:
         if not input_path.is_file():
@@ -198,6 +332,7 @@ def render_video(scene_pngs: list[Path] | str | os.PathLike,
 
 
 __all__ = [
+    "build_animated_render_command",
     "build_render_command",
     "find_ffmpeg",
     "find_ffprobe",

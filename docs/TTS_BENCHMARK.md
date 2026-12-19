@@ -1,11 +1,13 @@
-# TTS benchmark — status: NO VOICE CLAIMED (harness implemented, not yet measured)
+# TTS benchmark — status: en claimed (measured locally on D:), hi/gu blocked
 
-No TTS provider has been selected and **no voice names are claimed anywhere
-in this repo** until the benchmark below has actually run on a GitHub
-Actions runner and produced a successful measured row. Inventing
-voices/models here would be a defect.
+English now has a real measured voice (`en_US-lessac-medium`, piper-onnx)
+verified on this machine and set in `config/tts.yaml`. **No voice name is
+claimed for hi or gu** — those editions stay `blocked` until a benchmark
+run (GitHub Actions runner or measured locally) produces a successful row
+for them. Inventing voices/models for unmeasured languages would be a
+defect.
 
-## Harness status (implemented, measured results still pending)
+## Harness status (implemented; one local measurement, runner gate pending)
 
 The benchmark plumbing is implemented and tested offline:
 
@@ -20,8 +22,9 @@ The benchmark plumbing is implemented and tested offline:
   and gapless concatenation requiring identical parameters.
 - `scripts/benchmark_tts.py` — `--provider fake` exercises the plumbing
   with the tone test double; `--provider piper` attempts only voices
-  actually configured in `config/tts.yaml` (currently all `null`, so piper
-  rows are recorded as `blocked: no voice configured/benchmarked`).
+  actually configured in `config/tts.yaml` (en now has real voices;
+  hi/gu remain `null`, so their piper rows are recorded as
+  `blocked: no voice configured/benchmarked`).
   Both modes print a Markdown table, write `results.json`, and exit 0.
 - `.github/workflows/tts-benchmark.yml` — `workflow_dispatch` only; runs
   the piper benchmark on a runner and updates this file's measured-results
@@ -61,18 +64,19 @@ as expected, not silent, no heavy clipping, not corrupt.
 <!-- tts-benchmark-results -->
 ## Measured results
 
-No successful measured voice results yet. The benchmark harness is
-implemented (see "Harness status" above) but has not produced a successful
-row on a GitHub Actions runner with a real configured voice. Until it
-does, every language/gender edition remains `blocked` and no provider,
-model, or voice name is claimed.
+One real English voice is verified **locally on D:** (not yet re-measured
+on a GitHub Actions runner; the workflow below still does that gate for
+this repo). hi and gu have **no measured voice** and remain `blocked`
+until a real, non-gated free voice is benchmarked for them — no voice name
+is claimed for those editions.
 
 | Provider | Model | Voice | Lang | Gender | Success | Gen. time (s) | Peak RAM | Out duration (s) | Audio validation | Notes/errors |
 |---|---|---|---|---|---|---|---|---|---|---|
+| piper-onnx | en_US-lessac-medium | en_US-lessac-medium | en | female | yes | 7.129 | - | 5.28 | yes | verified locally on D:; needs PYTHONUTF8=1 on Windows (piper-onnx 1.0.6 opens config with default locale encoding); same stem set for en male (Piper is largely gender-neutral per voice) |
 <!-- /tts-benchmark-results -->
 
 ## Selection rule
 
 Prefer a practical CPU-compatible free provider over a theoretically better
 model that cannot run on the free runner. Per-language/per-gender selection
-then goes into `config/tts.yaml` (currently all `null` on purpose).
+then goes into `config/tts.yaml` (en set; hi/gu still `null` on purpose).

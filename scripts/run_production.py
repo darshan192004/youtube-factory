@@ -3,6 +3,11 @@
 Usage:
   python scripts/run_production.py --topic why-the-sky-is-blue --provider fake
   python scripts/run_production.py --topic <slug> --provider piper --publish
+  python scripts/run_production.py --topic <slug> --generate-scripts --provider piper
+
+--generate-scripts writes fresh AI scripts from content/research/<topic>.json
+(config/ai.yaml + OPENROUTER_API_KEY; free models only) and BLOCKS with exit 2
+when the key/report is unavailable — it never silently falls back to mock copy.
 
 Media stays in --workdir (deleted by TemporaryWorkspace on exit); only text
 records under records/production/ are kept. --publish uploads completed
@@ -21,6 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from youtube_factory.cleanup.workspace import TemporaryWorkspace
+from youtube_factory.common.errors import ValidationIssue
 from youtube_factory.common.logging import configure_logging
 from youtube_factory.config.settings import load_settings
 from youtube_factory.production import produce_all_languages
@@ -28,6 +34,7 @@ from youtube_factory.providers.tts.base import VoiceMap
 from youtube_factory.providers.tts.fake import FakeToneTTSProvider
 from youtube_factory.providers.tts.piper import PiperTTSProvider
 from youtube_factory.providers.visuals.procedural import ProceduralVisualProvider
+from youtube_factory.scripting.generate import generate_scripts_for_topic
 from youtube_factory.scripting.scripts import Script
 from youtube_factory.storage.records import RecordStore
 
@@ -104,6 +111,11 @@ def main() -> int:
     parser.add_argument("--workdir", default=".tmp-workspace/production")
     parser.add_argument("--publish", action="store_true", help="upload completed renders in this run")
     parser.add_argument("--privacy", default="private", choices=["private", "unlisted", "public", "scheduled"])
+    parser.add_argument("--generate-scripts", action="store_true",
+                        help="write fresh AI scripts from content/research/<topic>.json "
+                             "(requires OPENROUTER_API_KEY; blocks with exit 2 when unavailable)")
+    parser.add_argument("--ai-config", default="config/ai.yaml",
+                        help="path to config/ai.yaml (free OpenRouter models)")
     args = parser.parse_args()
 
     configure_logging()
@@ -111,7 +123,18 @@ def main() -> int:
     settings = load_settings("config")
     store = RecordStore(root)
     languages = settings.languages.enabled_languages()
-    scripts = _load_scripts(root, args.topic, languages)
+    if args.generate_scripts:
+        try:
+            scripts = generate_scripts_for_topic(
+                store, root, args.topic, languages, config_path=Path(args.ai_config)
+            )
+            print(f"generated {len(scripts)} script(s) for {args.topic} "
+                  f"({', '.join(s.language for s in scripts)})")
+        except ValidationIssue as exc:
+            print(f"BLOCKED: {exc}")
+            return 2
+    else:
+        scripts = _load_scripts(root, args.topic, languages)
     voice_map = VoiceMap.from_config_tts_yaml(Path("config/tts.yaml"))
     provider = (FakeToneTTSProvider() if args.provider == "fake"
                 else PiperTTSProvider(Path(args.piper_voice_dir)))

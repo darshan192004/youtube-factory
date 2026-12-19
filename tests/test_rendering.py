@@ -13,6 +13,7 @@ from youtube_factory.common.errors import ProviderUnavailable
 from youtube_factory.providers.visuals import ProceduralVisualProvider
 from youtube_factory.rendering import (
     QCResult,
+    build_animated_render_command,
     build_render_command,
     check_thumbnail,
     find_ffmpeg,
@@ -239,3 +240,130 @@ def test_render_video_integration_with_sine_wavs(tmp_path):
     assert qc.has_audio is True
     assert qc.width == 640
     assert qc.height == 360
+
+
+def test_build_animated_render_command_contains_zoompan_xfade_and_codecs():
+    cmd = build_animated_render_command(
+        "ffmpeg",
+        [Path("scene1.png"), Path("scene2.png")],
+        [2.0, 3.0],
+        Path("audio.wav"),
+        Path("out.mp4"),
+        size=(640, 360),
+    )
+    assert cmd[0] == "ffmpeg"
+    assert cmd[-1] == "out.mp4"
+    joined = _joined(cmd)
+    assert "zoompan" in joined
+    assert "xfade" in joined
+    assert "transition=fade" in joined
+    assert "libx264" in cmd
+    assert "aac" in cmd
+    assert "yuv420p" in cmd
+    assert "+faststart" in joined
+    assert "fps=30" in joined
+    assert ["-r", "30"] in [cmd[i : i + 2] for i in range(len(cmd) - 1)]
+    # Odd scenes zoom in, even scenes zoom out (index parity variety).
+    assert "min(zoom+" in joined
+    assert "if(eq(on,0)" in joined
+    # Hand-computed xfade for [2.0, 3.0] with ts=0.7:
+    # offset = 2.0 - 0.7 = 1.3, transition duration 0.7.
+    assert "offset=1.300" in joined
+    assert "duration=0.700" in joined
+    # No subtitles unless requested.
+    assert "subtitles=" not in joined
+
+
+def test_build_animated_render_command_clamps_transition_for_tiny_scene():
+    cmd = build_animated_render_command(
+        "ffmpeg",
+        [Path("scene1.png"), Path("scene2.png")],
+        [0.4, 3.0],
+        Path("audio.wav"),
+        Path("out.mp4"),
+        size=(640, 360),
+        transition_seconds=0.7,
+    )
+    joined = _joined(cmd)
+    # Clamped to min(0.7, 0.4/2) = 0.2; offset = 0.4 - 0.2 = 0.2.
+    assert "duration=0.200" in joined
+    assert "offset=0.200" in joined
+
+
+def test_build_animated_render_command_validation():
+    with pytest.raises(ValueError):
+        build_animated_render_command(
+            "ffmpeg", [Path("a.png")], [1.0, 2.0], Path("a.wav"), Path("o.mp4")
+        )
+    with pytest.raises(ValueError):
+        build_animated_render_command("ffmpeg", [], [], Path("a.wav"), Path("o.mp4"))
+    with pytest.raises(ValueError):
+        build_animated_render_command(
+            "ffmpeg", [Path("a.png")], [0.0], Path("a.wav"), Path("o.mp4")
+        )
+    with pytest.raises(ValueError):
+        build_animated_render_command(
+            "ffmpeg", [Path("a.png")], [1.0], Path("a.wav"), Path("o.mp4"),
+            transition_seconds=-0.5,
+        )
+    with pytest.raises(ValueError):
+        build_animated_render_command(
+            "ffmpeg", [Path("a.png")], [1.0], Path("a.wav"), Path("o.mp4"),
+            zoom_amount=0.0,
+        )
+
+
+def test_render_video_animated_integration_with_sine_wavs(tmp_path):
+    ffmpeg = find_ffmpeg()
+    if ffmpeg is None:
+        pytest.skip("ffmpeg unavailable: install imageio-ffmpeg or set FFMPEG_BINARY")
+
+    pngs: list[Path] = []
+    for name, color in [("s1", (200, 60, 60)), ("s2", (60, 200, 60))]:
+        png = tmp_path / f"{name}.png"
+        Image.new("RGB", (640, 360), color).save(png)
+        pngs.append(png)
+
+    wav1 = tmp_path / "part1.wav"
+    wav2 = tmp_path / "part2.wav"
+    _write_wav(wav1, 1.5, 440.0)
+    _write_wav(wav2, 2.0, 660.0)
+    audio = tmp_path / "narration.wav"
+    _concat_wavs([wav1, wav2], audio)
+
+    srt = tmp_path / "subs.srt"
+    srt.write_text(
+        "1\n00:00:00,000 --> 00:00:01,500\nFirst subtitle.\n\n"
+        "2\n00:00:01,500 --> 00:00:03,500\nSecond subtitle.\n",
+        encoding="utf-8",
+    )
+
+    durations = [1.5, 2.0]
+    out_mp4 = tmp_path / "animated.mp4"
+    result = render_video(
+        scene_pngs=pngs,
+        scene_durations=durations,
+        audio_wav=audio,
+        out_mp4=out_mp4,
+        size=(640, 360),
+        srt_path=srt,
+        ffmpeg=ffmpeg,
+        animated=True,
+        transition_seconds=0.7,
+        zoom_amount=0.12,
+    )
+    assert result == out_mp4
+    assert out_mp4.exists()
+    assert out_mp4.stat().st_size > 10_000
+
+    from youtube_factory.rendering.ffmpeg import find_ffprobe
+
+    if find_ffprobe() is None:
+        pytest.skip("ffprobe unavailable for QC; animated render output verified above")
+    qc = probe_video(out_mp4, (640, 360))
+    assert qc.passed is True, qc.issues
+    assert qc.width == 640
+    assert qc.height == 360
+    assert qc.duration_seconds is not None
+    durations_sum = sum(durations)
+    assert durations_sum - 2 <= qc.duration_seconds <= durations_sum + 2

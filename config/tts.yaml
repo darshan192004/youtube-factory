@@ -1,15 +1,16 @@
 # M2 (not implemented in M0+M1): benchmark on the GitHub runner decides.
-# No voice names are asserted here until docs/TTS_BENCHMARK.md has measured results.
+# en voices are measured locally on D: with piper-onnx 1.0.6 —
+# see docs/TTS_BENCHMARK.md. hi/gu stay null (blocked) until benchmarked.
 tts:
-  provider: null
+  provider: piper
   style: documentary
   speaking_speed: natural
   emotion: subtle
   chunk_by_scene: true
   voices:
     en:
-      male: null
-      female: null
+      male: en_US-lessac-medium
+      female: en_US-lessac-medium
     hi:
       male: null
       female: null

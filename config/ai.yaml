@@ -1,0 +1,13 @@
+# AI scripting configuration (used by scripts/run_production.py --generate-scripts).
+#
+# Zero-cost policy: FREE-TIER MODELS ONLY. Every model id MUST end in ":free".
+# The OpenRouter adapter validates this at runtime and refuses any paid model
+# (raises PaidServiceBlocked), so a paid id here is a hard error, not a
+# fallback. OpenRouter's free inventory rotates, so this list may change over
+# time — keep only ids that actually exist as ":free" variants, and re-check
+# before production runs.
+ai:
+  provider: openrouter
+  models:
+    - "meta-llama/llama-3.3-70b-instruct:free"
+    - "qwen/qwen-2.5-72b-instruct:free"
