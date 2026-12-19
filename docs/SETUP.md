@@ -16,6 +16,19 @@ python -m ruff check .
 `run_local_test.py` generates the synthetic sample records under `content/`
 using the mock AI provider. Expected: tests pass, config prints OK.
 
+## 1a. Local dependency location (this machine)
+
+System Python lives on C: and C: is nearly full, so machine-local packages
+(Pillow, imageio-ffmpeg) were installed with
+`pip install --target D:\opencode-deps\pkg ...` — **do not `pip install`
+into the C: system Python**. `tests/conftest.py` adds `D:\opencode-deps\pkg`
+(and repo-local `.local-deps/`) to `sys.path` when present; CI installs
+everything from `pyproject.toml` normally. Set `TEMP`/`TMP` to
+`D:\Youtube-automation\.tmp-workspace` for local test runs. For local
+`run_production.py` renders also set
+`FFMPEG_BINARY=D:\opencode-deps\pkg\imageio_ffmpeg\binaries\ffmpeg-win-x86_64-v9.0.2.exe`
+(CI runners have ffmpeg/ffprobe on PATH; tests find the binary via conftest).
+
 ## 1b. Pre-commit verification hooks (recommended)
 
 Hooks are local-only (no third-party hook repos): ruff + config validation +

@@ -1,24 +1,92 @@
-# NOTE: Pin actions to full commit SHAs after first successful run
-# (e.g. actions/checkout@v4 -> actions/checkout@<full-commit-sha>).
-# Do not invent SHAs — look them up for the exact release being pinned.
 name: Production
+
+# Renders one topic in all enabled languages (en/hi/gu) and, when explicitly
+# enabled in config + credentials are present, uploads in the SAME job —
+# media is temporary and deleted with the workspace; it never uses artifacts.
+# Schedule production from research by dispatching this workflow manually or
+# from a future scheduler once M2 voices are approved.
 
 on:
   workflow_dispatch:
+    inputs:
+      topic:
+        description: "Topic slug under content/scripts/<lang>/"
+        required: true
+        type: string
+      provider:
+        description: "TTS provider (fake = tone test double, never publishable)"
+        required: true
+        default: "fake"
+        type: choice
+        options:
+          - fake
+          - piper
+      gender:
+        required: true
+        default: "female"
+        type: choice
+        options:
+          - female
+          - male
+      publish:
+        description: "Upload completed renders (requires publishing.enabled + YouTube secrets)"
+        required: true
+        default: false
+        type: boolean
+      privacy:
+        required: true
+        default: "private"
+        type: choice
+        options:
+          - private
+          - unlisted
+          - public
+          - scheduled
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: production
+  group: production-${{ inputs.topic }}
   cancel-in-progress: false
 
 jobs:
-  production:
+  produce:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 60
     steps:
-      - name: Blocked (M3)
+      # TODO: pin actions to full commit SHAs after first green run (see ci.yml).
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install FFmpeg + Indic fonts
         run: |
-          echo "::error::Blocked: M3 not implemented in M0+M1 (see docs)"
-          exit 1
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core
+      - name: Install Python dependencies
+        run: pip install -e ".[dev]"
+      - name: Produce videos
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: |
+          ARGS="--topic ${{ inputs.topic }} --provider ${{ inputs.provider }} --gender ${{ inputs.gender }}"
+          if [ "${{ inputs.publish }}" = "true" ]; then ARGS="$ARGS --publish --privacy ${{ inputs.privacy }}"; fi
+          python scripts/run_production.py $ARGS
+      - name: Commit text records
+        run: |
+          if git status --porcelain -- records/ content/ | grep -q .; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add records/ content/
+            git commit -m "production: record render for ${{ inputs.topic }} [skip ci]"
+            git push
+          else
+            echo "No record changes to commit."
+          fi
+      - name: Cleanup temporary media
+        if: always()
+        run: rm -rf .tmp-workspace

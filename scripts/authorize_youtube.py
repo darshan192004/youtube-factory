@@ -1,50 +1,105 @@
-"""Print the future (M4) YouTube OAuth procedure. Not implemented in M0+M1."""
+"""One-time local YouTube OAuth flow. Run manually; never prints token values.
+
+Reads YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET from the environment, prints
+the consent URL, asks you to paste the returned authorization code, exchanges
+it for tokens, and tells you which GitHub Secrets to store. Token values
+themselves are never printed by this script.
+"""
 
 from __future__ import annotations
 
-STEPS: tuple[str, ...] = (
-    (
-        "Create a Google Cloud project for this factory (separate from personal "
-        "projects, so quota and credentials stay auditable)."
-    ),
-    "Enable the YouTube Data API v3 for that project.",
-    (
-        "Configure the OAuth consent screen for the project and add only the "
-        "account(s) you authorise as test users while publishing is private."
-    ),
-    (
-        "Create an OAuth 2.0 Client ID of type Desktop app. Keep the downloaded "
-        "client credentials file local only; never commit it."
-    ),
-    (
-        "In M4 (not yet implemented), run the local OAuth flow from this machine "
-        "to obtain a refresh token. This script does not prompt for or accept "
-        "any secret on stdin."
-    ),
-    (
-        "Store the resulting credentials only in GitHub Actions secrets "
-        "(repo Settings > Secrets and variables > Actions): "
-        "YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, and YOUTUBE_REFRESH_TOKEN. "
-        "Never put them in source files, logs, chat, or Git history."
-    ),
-    (
-        "Keep publishing disabled and private per config until the M4 private-"
-        "upload test passes quality checks: publishing.enabled stays false, "
-        "initial_privacy stays private, and automatic_publication stays false."
-    ),
-)
+import argparse
+import os
+import sys
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+_SRC = Path(__file__).resolve().parents[1] / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
+
+import httpx
+
+from youtube_factory.common.errors import ProviderUnavailable
+from youtube_factory.youtube import build_authorization_url, exchange_code
+
+REDIRECT_URI = "http://localhost:8080/"
+SECRET_NAMES = ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET")
 
 
-def main() -> int:
-    """Print the future M4 procedure and exit 2 (blocked, by design)."""
-    print("YouTube authorization is not implemented yet.")
+def _extract_code(pasted: str) -> str:
+    """Accept either the bare code or the full localhost redirect URL containing it."""
+    text = pasted.strip()
+    if text.startswith(("http://", "https://")):
+        query = parse_qs(urlparse(text).query)
+        codes = query.get("code")
+        if codes:
+            return codes[0]
+    return text
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="One-time local YouTube OAuth authorization.")
+    parser.add_argument(
+        "--print-url-only",
+        action="store_true",
+        help="print the authorization URL and exit (no code prompt, no token exchange)",
+    )
+    args = parser.parse_args(argv)
+
+    client_id = os.environ.get("YOUTUBE_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("YOUTUBE_CLIENT_SECRET", "").strip()
+    values = {"YOUTUBE_CLIENT_ID": client_id, "YOUTUBE_CLIENT_SECRET": client_secret}
+    missing = [name for name in SECRET_NAMES if not values[name]]
+    if missing:
+        print("Missing required environment variable(s): " + ", ".join(missing))
+        print("Set them in your shell before running this script, for example:")
+        for name in missing:
+            print(f"  set {name}   (Windows cmd)  /  export {name}=...  (PowerShell/bash)")
+        print("Never write these values into source files, logs, or chat.")
+        return 2
+
+    url = build_authorization_url(client_id, REDIRECT_URI)
+    if args.print_url_only:
+        print(url)
+        return 0
+
+    print("Open this URL in your browser and approve access for the factory channel:")
+    print(url)
     print()
-    print("Future procedure (M4):")
-    for number, step in enumerate(STEPS, start=1):
-        print(f"  {number}. {step}")
+    print("After approving, the browser redirects to the localhost address above.")
+    print("Copy the 'code' value from the address bar (or paste the whole redirected")
+    print("URL) and paste it below. The code itself is not printed back by this script.")
+    pasted = input("Authorization code: ")
+    code = _extract_code(pasted)
+    if not code:
+        print("No authorization code provided; aborting.")
+        return 2
+
+    try:
+        with httpx.Client(timeout=30) as client:
+            tokens = exchange_code(client, client_id, client_secret, code, REDIRECT_URI)
+    except ProviderUnavailable as e:
+        print(f"Token exchange failed: {e}")
+        return 1
+
+    print(f"refresh token received: {'yes' if tokens.refresh_token else 'no'}")
+    if not tokens.refresh_token:
+        print(
+            "No refresh token was issued. Revoke the app's access at "
+            "myaccount.google.com/permissions and run this script again "
+            "(the authorization URL already requests prompt=consent)."
+        )
+        return 1
+
     print()
-    print("BLOCKED (M4): not implemented in M0+M1")
-    return 2
+    print("Done. Token values were NOT printed above. Store them only in GitHub Secrets")
+    print("(repo Settings > Secrets and variables > Actions):")
+    print("  YOUTUBE_CLIENT_ID")
+    print("  YOUTUBE_CLIENT_SECRET")
+    print("  YOUTUBE_REFRESH_TOKEN   <- the refresh token from this exchange")
+    print("Copy each value from your own secure source; never commit them.")
+    return 0
 
 
 if __name__ == "__main__":

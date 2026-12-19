@@ -19,15 +19,15 @@
 | E Format | `scripting.choose_format` — Shorts-first; complex topics → long-form (5–10 min target) | ✅ M1 |
 | F Scripts | `scripting/` Script schema → JSON + Markdown per language; claim-ref traceability | ✅ M1 |
 | G AI | `providers/ai/` MockAIProvider (offline) + OpenRouter free-only (rejects non-`:free` models, backoff, usage logging) | ✅ M1 |
-| H TTS | `providers/tts` | ⏳ M2 (benchmark-first; see `TTS_BENCHMARK.md`) |
-| I Visuals | `providers/visuals` (procedural PIL/SVG/FFmpeg first; HyperFrames/Brag only after audit) | ⏳ M3 |
-| J Render | FFmpeg on runner; H.264/AAC; 1080×1920 Shorts / 1920×1080 long-form; QC-gated | ⏳ M3 |
-| K Music/SFX | licensed/public-domain/generated only, ducked under narration | ⏳ M3 |
-| L Subtitles | per-language SRT/VTT/embedded; Devanagari + Gujarati fonts on runner | ⏳ M3 |
-| M Thumbnails | original graphics, per-language text, validated | ⏳ M3 |
-| N Metadata | independently localized per language, stored in Git | ⏳ M3 (schema hooks in M1 scripts) |
-| O Publish | YouTube Data API v3, OAuth2, resumable, idempotent via production ID + publishing record | ⏳ M4 |
-| P Analytics | snapshots where API/scopes permit; no auto-delete/auto-overfit | ⏳ M5 |
+| H TTS | `providers/tts` + `audio/` WAV validation/concat | ✅ M2 (fake double tested; Piper adapter; voices gated on benchmark listening) |
+| I Visuals | `providers/visuals` procedural Pillow scenes/charts/timelines | ✅ M3 |
+| J Render | `rendering/` FFmpeg (H.264/AAC, faststart) + ffprobe QC | ✅ M3 |
+| K Music/SFX | licensed/public-domain/generated only, ducked — **not yet wired** (renders are narration-only until a licensed bed is added) | ⏳ partial |
+| L Subtitles | per-language SRT/VTT + burn-in; Noto fonts installed on runner | ✅ M3 |
+| M Thumbnails | `thumbnails/` original graphics, QC-checked size/non-blank | ✅ M3 |
+| N Metadata | `youtube/metadata.py` localized builder; scripts stored in Git | ✅ M3/M4 |
+| O Publish | `youtube/` Data API v3 resumable + idempotent publishing records | ✅ M4 (credentials-gated) |
+| P Analytics | `analytics/` snapshots + insights; no auto-delete/auto-overfit | ✅ M5 (credentials-gated) |
 
 ## Data flow (M1, implemented)
 

@@ -1,0 +1,129 @@
+# NOTE: Pin actions to full commit SHAs after first successful run
+# (e.g. actions/checkout@v4 -> actions/checkout@<full-commit-sha>).
+# Do not invent SHAs — look them up for the exact release being pinned.
+name: TTS Benchmark
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tts-benchmark
+  cancel-in-progress: false
+
+jobs:
+  tts-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install ffmpeg (for validation)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]" piper-onnx
+
+      # No voice is downloaded or guessed here: voice availability is
+      # whatever config/tts.yaml actually configures. Missing/null
+      # voices are recorded as honest "blocked:" rows by the script.
+      - name: Run piper benchmark (records blocked rows honestly)
+        run: python scripts/benchmark_tts.py --provider piper --workdir .tmp-workspace/tts-benchmark
+
+      - name: Update TTS benchmark docs from results
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          results_path = Path(".tmp-workspace/tts-benchmark/results.json")
+          doc_path = Path("docs/TTS_BENCHMARK.md")
+          if not results_path.exists():
+              print("No benchmark results.json found; not updating docs.")
+              raise SystemExit(0)
+          results = json.loads(results_path.read_text(encoding="utf-8"))
+          if not any(isinstance(r, dict) and r.get("success") for r in results):
+              print("No successful benchmark rows; not claiming any voice in docs.")
+              raise SystemExit(0)
+
+          def esc(value):
+              text = "-" if value is None else str(value)
+              return text.replace("|", "\\|").replace("\n", " ").replace("\r", " ")
+
+          def yes_no(flag):
+              return "yes" if flag else "no"
+
+          lines = [
+              "| Provider | Model | Voice | Lang | Gender | Success | Gen. time (s) | Peak RAM | Out duration (s) | Audio validation | Notes/errors |",
+              "|---|---|---|---|---|---|---|---|---|---|---|",
+          ]
+          for r in results:
+              peak = r.get("peak_memory_mb")
+              peak_text = f"{peak:.2f} MB" if isinstance(peak, (int, float)) else "-"
+              lines.append(
+                  "| "
+                  + " | ".join(
+                      [
+                          esc(r.get("provider")),
+                          esc(r.get("model")),
+                          esc(r.get("voice")),
+                          esc(r.get("language")),
+                          esc(r.get("gender")),
+                          yes_no(bool(r.get("success"))),
+                          f"{float(r.get('generation_seconds') or 0):.3f}",
+                          peak_text,
+                          f"{float(r.get('duration_seconds') or 0):.2f}",
+                          yes_no(bool(r.get("audio_valid"))),
+                          esc("; ".join(str(e) for e in (r.get("errors") or []))),
+                      ]
+                  )
+                  + " |"
+              )
+          table = "\n".join(lines)
+          block = (
+              "<!-- tts-benchmark-results -->\n\n"
+              "## Measured results (latest successful benchmark run)\n\n"
+              + table
+              + "\n\n<!-- /tts-benchmark-results -->\n"
+          )
+          text = doc_path.read_text(encoding="utf-8")
+          begin = "<!-- tts-benchmark-results -->"
+          end = "<!-- /tts-benchmark-results -->"
+          if begin in text and end in text:
+              start = text.index(begin)
+              stop = text.index(end) + len(end)
+              text = text[:start] + block.rstrip() + text[stop:]
+          elif "## Selection rule" in text:
+              text = text.replace("## Selection rule", block + "\n## Selection rule", 1)
+          else:
+              text = text.rstrip() + "\n\n" + block
+          doc_path.write_text(text, encoding="utf-8")
+          print("Updated docs/TTS_BENCHMARK.md from successful benchmark rows.")
+          PY
+
+      - name: Commit benchmark results doc
+        run: |
+          git add docs/TTS_BENCHMARK.md
+          if git diff --cached --quiet; then
+            echo "No changes to docs/TTS_BENCHMARK.md to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "docs: update TTS benchmark results [skip ci]"
+          git push
+
+      - name: Clean up workspace
+        if: always()
+        run: rm -rf .tmp-workspace
