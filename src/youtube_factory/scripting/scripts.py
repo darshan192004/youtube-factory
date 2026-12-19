@@ -32,6 +32,8 @@ class Script(BaseModel):
     sources: list[str] = Field(default_factory=list)
     estimated_duration_seconds: float = 0.0
     provider: str = "unknown"
+    humanized: bool = False
+    humanizer_version: str = ""
 
     def word_count(self) -> int:
         parts = [self.hook, self.intro, self.ending] + [s.narration for s in self.scenes]

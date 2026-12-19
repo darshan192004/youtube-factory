@@ -1,4 +1,4 @@
-"""Video rendering (FFmpeg/QC) — M3 pending; no implementation yet."""
+"""Video rendering (M3): FFmpeg assembly + ffprobe QC gates."""
 
 from youtube_factory.rendering.ffmpeg import (
     build_render_command,

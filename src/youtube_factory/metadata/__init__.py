@@ -1,1 +1,1 @@
-"""Video metadata generation — M3 pending; no implementation yet."""
+"""Video metadata generation (M3/M4): localized upload metadata lives in youtube.metadata."""

@@ -21,6 +21,7 @@ from youtube_factory.common.errors import PaidServiceBlocked, ProviderUnavailabl
 from youtube_factory.common.logging import redact
 from youtube_factory.providers.ai.base import CompletionResult
 from youtube_factory.research.reports import ResearchReport
+from youtube_factory.scripting.humanize import humanize_script
 from youtube_factory.scripting.scripts import Scene, Script
 
 logger = logging.getLogger(__name__)
@@ -120,7 +121,7 @@ class OpenRouterProvider:
             sources=[s.url for s in report.sources], provider="openrouter",
         )
         script.estimated_duration_seconds = script.estimate_duration()
-        return script
+        return humanize_script(self, script)
 
     def close(self) -> None:
         if self._owns_client:

@@ -2,7 +2,7 @@
 
 A **zero-cost, fully automated multilingual YouTube content factory** for English (`en`), Hindi (`hi`), and Gujarati (`gu`). Production runs entirely in **GitHub Actions**; this Git repository is the permanent home for text records only (topics, research, scripts, metadata, publishing/analytics records). All media (audio/video/images) is temporary on the runner and deleted after upload — never committed.
 
-> **Status: M0–M5 implemented and tested with fakes/mocks; live-service gates remain.** The full pipeline runs end-to-end locally and in GitHub Actions workflows: research/scoring → claim-ledger research → en/hi/gu scripts → TTS (fake test double locally; Piper adapter blocked-honest until benchmarked voices exist) → procedural visuals → FFmpeg render + QC → idempotent YouTube upload (private first) → analytics snapshots/insights. **Nothing publishes today:** `publishing.enabled: false`, `initial_privacy: private`, and live runs still need your OpenRouter key, YouTube OAuth secrets, and benchmark-listened TTS voices. See the milestone table for what is proven vs gated.
+> **Status: M0–M5 implemented and tested with fakes/mocks; live-service gates remain.** The full pipeline runs end-to-end locally and in GitHub Actions workflows: research/scoring → claim-ledger research → en/hi/gu scripts → TTS (fake test double locally; Piper adapter blocked-honest until benchmarked voices exist) → procedural visuals → FFmpeg render + QC → idempotent YouTube upload (private first) → analytics snapshots/insights. **Nothing publishes today:** `publishing.enabled: false`, `initial_privacy: private`, and live runs still need your OpenRouter key, YouTube OAuth secrets, and benchmark-listened TTS voices. See the milestone table for what is proven vs gated. English channel FactLens Documentaries (@factlensdocs) is created; Hindi/Gujarati channels wait on YouTube video-verification approval (see docs/CHANNELS.md).
 
 ## Non-negotiable rules
 
@@ -32,6 +32,7 @@ Local (this repo)
     scoring/     dedupe (Jaccard) + explainable 0–100 scoring (proxy metrics labelled)
     research/    claim ledger; included claims must cite recorded sources
     scripting/   per-language Script schema (JSON + Markdown), format selection
+    scripting/humanize.py — pre-publish copy editing pass (patterns adapted from blader/humanizer, MIT) applied to titles/descriptions/hooks; facts/numbers are guardrail-checked.
     providers/ai mock (offline/CI) + OpenRouter free-only adapter
     providers/tts (M2), providers/visuals (M3), rendering/, subtitles/, thumbnails/
     youtube/ (M4 OAuth + resumable idempotent upload), analytics/ (M5)
@@ -39,7 +40,7 @@ Local (this repo)
     storage/     RecordStore (refuses media files and secret-like keys)
     cleanup/     TemporaryWorkspace (always-cleanup, path-confined)
   scripts/       validate_config, run_local_test (synthetic pipeline), run_research,
-                 check_no_secrets, authorize_youtube (M4 instructions; not implemented)
+                 check_no_secrets, authorize_youtube (one-time OAuth per channel: --language en|hi|gu)
   tests/         unit + integration tests (synthetic topic, all 3 languages)
 ```
 
@@ -78,7 +79,7 @@ Set `OPENROUTER_API_KEY` (free tier) in GitHub Secrets — never in source or ch
 
 ## Docs
 
-`docs/ARCHITECTURE.md` · `docs/SETUP.md` · `docs/SECRETS.md` · `docs/COST_POLICY.md` · `docs/TTS_BENCHMARK.md` · `docs/TROUBLESHOOTING.md` · `docs/OPERATIONS.md`
+`docs/ARCHITECTURE.md` · `docs/SETUP.md` · `docs/SECRETS.md` · `docs/COST_POLICY.md` · `docs/TTS_BENCHMARK.md` · `docs/TROUBLESHOOTING.md` · `docs/OPERATIONS.md` · `docs/CHANNELS.md`
 
 ## Changing things
 
