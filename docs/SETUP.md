@@ -16,6 +16,18 @@ python -m ruff check .
 `run_local_test.py` generates the synthetic sample records under `content/`
 using the mock AI provider. Expected: tests pass, config prints OK.
 
+## 1b. Pre-commit verification hooks (recommended)
+
+Hooks are local-only (no third-party hook repos): ruff + config validation +
+secret scan run at commit time; the full pytest suite runs at pre-push time,
+so unverified code cannot be pushed.
+
+```powershell
+pre-commit install                          # pre-commit stage
+pre-commit install --hook-type pre-push     # pre-push stage (pytest)
+pre-commit run --all-files                  # verify the whole repo now
+```
+
 ## 2. GitHub repository
 
 1. Create a **public** repository (standard Actions runners are free for public repos) and push this code.
