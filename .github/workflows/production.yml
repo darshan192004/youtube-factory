@@ -72,6 +72,12 @@ jobs:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_REFRESH_TOKEN_EN: ${{ secrets.YOUTUBE_REFRESH_TOKEN_EN }}
+          YOUTUBE_REFRESH_TOKEN_HI: ${{ secrets.YOUTUBE_REFRESH_TOKEN_HI }}
+          YOUTUBE_REFRESH_TOKEN_GU: ${{ secrets.YOUTUBE_REFRESH_TOKEN_GU }}
+          YOUTUBE_CHANNEL_ID_EN: ${{ secrets.YOUTUBE_CHANNEL_ID_EN }}
+          YOUTUBE_CHANNEL_ID_HI: ${{ secrets.YOUTUBE_CHANNEL_ID_HI }}
+          YOUTUBE_CHANNEL_ID_GU: ${{ secrets.YOUTUBE_CHANNEL_ID_GU }}
         run: |
           ARGS="--topic ${{ inputs.topic }} --provider ${{ inputs.provider }} --gender ${{ inputs.gender }}"
           if [ "${{ inputs.publish }}" = "true" ]; then ARGS="$ARGS --publish --privacy ${{ inputs.privacy }}"; fi

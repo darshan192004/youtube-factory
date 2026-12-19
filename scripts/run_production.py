@@ -48,18 +48,20 @@ def _publish_completed(store: RecordStore, root: Path, workspace: Path, slug: st
     import httpx
 
     from youtube_factory.scripting.scripts import Script as _Script
+    from youtube_factory.youtube.credentials import (
+        expected_channel_id,
+        refresh_token_for,
+    )
     from youtube_factory.youtube.metadata import build_upload_metadata
     from youtube_factory.youtube.publishing import PublishingStore, production_id_for
     from youtube_factory.youtube.upload import YouTubeUploader, make_access_token_provider
 
     client_id = os.environ.get("YOUTUBE_CLIENT_ID", "")
     client_secret = os.environ.get("YOUTUBE_CLIENT_SECRET", "")
-    refresh_token = os.environ.get("YOUTUBE_REFRESH_TOKEN", "")
-    if not (client_id and client_secret and refresh_token):
-        return ["publish skipped: YouTube secrets not configured (blocked)"]
+    if not (client_id and client_secret):
+        return ["publish skipped: YOUTUBE_CLIENT_ID/SECRET not configured (blocked)"]
     http_client = httpx.Client(timeout=120)
-    token_provider = make_access_token_provider(http_client, client_id, client_secret, refresh_token)
-    uploader = YouTubeUploader(http_client, token_provider)
+    uploaders: dict[str, YouTubeUploader] = {}
     pub_store = PublishingStore(store)
     notes: list[str] = []
     for record_path in sorted((root / "records" / "production").glob(f"{slug}-*.json")):
@@ -67,6 +69,14 @@ def _publish_completed(store: RecordStore, root: Path, workspace: Path, slug: st
         if record.get("status") != "completed":
             continue
         lang = record["language"]
+        token = refresh_token_for(lang)
+        if not token:
+            notes.append(f"{lang}: publish skipped, no refresh token for this channel (blocked)")
+            continue
+        if lang not in uploaders:
+            provider = make_access_token_provider(http_client, client_id, client_secret, token)
+            uploaders[lang] = YouTubeUploader(http_client, provider)
+        uploader = uploaders[lang]
         mp4 = workspace / lang / "final.mp4"
         if not mp4.exists():
             notes.append(f"{lang}: mp4 not in workspace, cannot publish")
@@ -76,7 +86,11 @@ def _publish_completed(store: RecordStore, root: Path, workspace: Path, slug: st
         pid = production_id_for(slug, lang, script.fmt, mp4.read_bytes())
         result = uploader.upload(mp4, build_upload_metadata(script, privacy), pid,
                                  pub_store, privacy=privacy)
-        notes.append(f"{lang}: {result.status} {result.youtube_url or result.youtube_video_id or ''}")
+        note = f"{lang}: {result.status} {result.youtube_url or result.youtube_video_id or ''}"
+        expected = expected_channel_id(lang)
+        if expected and result.channel_id and result.channel_id != expected:
+            note += f" WARNING channel mismatch: got {result.channel_id}, expected {expected}"
+        notes.append(note)
     return notes
 
 

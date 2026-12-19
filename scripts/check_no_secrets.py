@@ -60,6 +60,8 @@ def _line_has_secret(line: str) -> bool:
     env_reference = any(marker in line for marker in ENV_REFERENCE_MARKERS)
     if not env_reference:
         for match in ASSIGNMENT_RE.finditer(line):
+            if match.end() < len(line) and line[match.end()] == "(":
+                continue  # function call (e.g. refresh_token_for(...)), not a literal value
             if not _is_placeholder(match.group(2)):
                 return True
     for pattern in (SK_RE, YA29_RE):

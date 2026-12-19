@@ -37,15 +37,17 @@ def main() -> int:
     args = parser.parse_args()
     configure_logging()
 
-    client_id = os.environ.get("YOUTUBE_CLIENT_ID", "")
-    client_secret = os.environ.get("YOUTUBE_CLIENT_SECRET", "")
-    refresh_token = os.environ.get("YOUTUBE_REFRESH_TOKEN", "")
-    if not (client_id and client_secret and refresh_token):
-        print("BLOCKED (M4 credentials): set YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET / "
-              "YOUTUBE_REFRESH_TOKEN as GitHub Secrets (see docs/SECRETS.md).")
-        return 2
+    from youtube_factory.youtube.credentials import missing_secrets, refresh_token_for
 
     script = Script.model_validate(json.loads(Path(args.script_json).read_text(encoding="utf-8")))
+    missing = missing_secrets(script.language)
+    if missing:
+        print(f"BLOCKED (credentials for {script.language}): set {', '.join(missing)} "
+              "as GitHub Secrets (see docs/SECRETS.md).")
+        return 2
+    client_id = os.environ.get("YOUTUBE_CLIENT_ID", "")
+    client_secret = os.environ.get("YOUTUBE_CLIENT_SECRET", "")
+    refresh_token = refresh_token_for(script.language) or ""
     mp4 = Path(args.mp4)
     store = RecordStore(Path("."))
     pid = production_id_for(script.topic_slug, script.language, script.fmt, mp4.read_bytes())

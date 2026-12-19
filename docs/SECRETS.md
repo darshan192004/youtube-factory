@@ -12,7 +12,7 @@ GitHub repo → **Settings → Secrets and variables → Actions → New reposit
 | `OPENROUTER_API_KEY` | Using the real OpenRouter adapter (M1+) | Free-tier key. Without it the adapter stops with a clear error; CI uses the mock provider instead. Never logged (redaction filter + tests). |
 | `YOUTUBE_CLIENT_ID` | M4 publishing | From your Google Cloud OAuth client. Not used before M4. |
 | `YOUTUBE_CLIENT_SECRET` | M4 publishing | Same flow. |
-| `YOUTUBE_REFRESH_TOKEN` | M4 publishing | Produced by the one-time local authorization (`scripts/authorize_youtube.py`, implemented in M4). You paste it into GitHub Secrets yourself. |
+| `YOUTUBE_REFRESH_TOKEN_EN` / `_HI` / `_GU` | M4 publishing (one per language channel) | Produced by `scripts/authorize_youtube.py --language en|hi|gu` (run once per channel, selecting that Brand Account channel in the consent picker). Legacy `YOUTUBE_REFRESH_TOKEN` still works as the English fallback. |
 | GitHub token | Committing records back | Use the built-in `GITHUB_TOKEN` (`permissions: contents: write` on research workflow). Do **not** store a PAT unless a documented limitation forces it. |
 | `HF_TOKEN` | Only if an M2 TTS model proves gated | Add only after the M2 audit shows it is required. |
 

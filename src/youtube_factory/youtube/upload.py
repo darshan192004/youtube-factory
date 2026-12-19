@@ -200,7 +200,7 @@ class YouTubeUploader:
             if not upload_url:
                 raise _UploadError("upload initiation failed: missing Location header")
 
-            video_id = self._put_chunks(upload_url, data)
+            video_id, channel_id = self._put_chunks(upload_url, data)
         except _UploadError as e:
             raise self._fail(store, record, str(e)) from e
         except Exception as e:  # HTTP/network/OS/token-provider failures alike
@@ -211,6 +211,7 @@ class YouTubeUploader:
                 "status": "completed",
                 "youtube_video_id": video_id,
                 "youtube_url": f"https://youtu.be/{video_id}",
+                "channel_id": channel_id,
                 "uploaded_at": utcnow_iso(),
                 "error": "",
             }
@@ -218,7 +219,7 @@ class YouTubeUploader:
         store.save(completed)
         return completed
 
-    def _put_chunks(self, upload_url: str, data: bytes) -> str:
+    def _put_chunks(self, upload_url: str, data: bytes) -> tuple[str, str]:
         total = len(data)
         if total == 0:
             headers = {
@@ -251,7 +252,7 @@ class YouTubeUploader:
             offset = end + 1
         raise _UploadError("upload ended without a final chunk response")  # unreachable
 
-    def _final_video_id(self, response: httpx.Response, *, final: bool) -> str:
+    def _final_video_id(self, response: httpx.Response, *, final: bool) -> tuple[str, str]:
         if response.status_code not in (200, 201):
             raise _UploadError(
                 f"final chunk upload failed (HTTP {response.status_code}): "
@@ -264,7 +265,9 @@ class YouTubeUploader:
         video_id = payload.get("id") if isinstance(payload, dict) else None
         if not video_id:
             raise _UploadError("final upload response missing video id; refusing to mark success")
-        return str(video_id)
+        snippet = payload.get("snippet") if isinstance(payload, dict) else None
+        channel_id = snippet.get("channelId") if isinstance(snippet, dict) else None
+        return str(video_id), str(channel_id or "")
 
     # -- status ----------------------------------------------------------
 

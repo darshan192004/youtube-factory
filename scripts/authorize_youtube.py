@@ -45,6 +45,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="print the authorization URL and exit (no code prompt, no token exchange)",
     )
+    parser.add_argument(
+        "--language",
+        choices=["en", "hi", "gu"],
+        default="en",
+        help="which language channel to authorize (en/hi/gu Brand Account channels)",
+    )
     args = parser.parse_args(argv)
 
     client_id = os.environ.get("YOUTUBE_CLIENT_ID", "").strip()
@@ -64,7 +70,8 @@ def main(argv: list[str] | None = None) -> int:
         print(url)
         return 0
 
-    print("Open this URL in your browser and approve access for the factory channel:")
+    print(f"Open this URL in your browser and approve access for the {args.language.upper()} "
+          "factory channel (select that Brand Account channel in the account picker):")
     print(url)
     print()
     print("After approving, the browser redirects to the localhost address above.")
@@ -93,21 +100,31 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     # Persist to a gitignored local file so the user can copy values into
-    # GitHub Secrets. Values are never printed to the terminal/log.
+    # GitHub Secrets. Values are never printed to the terminal/log. Existing
+    # entries are preserved (run once per language channel).
     local_env = Path(__file__).resolve().parents[1] / ".env.local"
+    entries: dict[str, str] = {}
+    if local_env.exists():
+        for line in local_env.read_text(encoding="utf-8").splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                entries[key.strip()] = value.strip()
+    token_name = f"YOUTUBE_REFRESH_TOKEN_{args.language.upper()}"
+    entries["YOUTUBE_CLIENT_ID"] = client_id
+    entries["YOUTUBE_CLIENT_SECRET"] = client_secret
+    entries[token_name] = tokens.refresh_token or ""
+    if args.language == "en":
+        entries["YOUTUBE_REFRESH_TOKEN"] = tokens.refresh_token or ""
     local_env.write_text(
-        f"YOUTUBE_CLIENT_ID={client_id}\n"
-        f"YOUTUBE_CLIENT_SECRET={client_secret}\n"
-        f"YOUTUBE_REFRESH_TOKEN={tokens.refresh_token}\n",
-        encoding="utf-8",
+        "".join(f"{k}={v}\n" for k, v in entries.items()), encoding="utf-8"
     )
     print()
     print("Done. Token values were NOT printed above; they were written to .env.local")
     print("(gitignored — never commit it). Next:")
     print("  1. Open https://github.com/darshan192004/youtube-factory/settings/secrets/actions")
-    print("  2. Add YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN")
-    print("     using the values from .env.local.")
-    print("  3. Delete .env.local from this machine.")
+    print(f"  2. Add YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, {token_name}")
+    print("     using the values from .env.local (repeat authorize per language).")
+    print("  3. Delete .env.local from this machine when all three are stored.")
     return 0
 
 

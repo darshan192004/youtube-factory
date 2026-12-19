@@ -19,6 +19,7 @@ class PublishingRecord(BaseModel):
     privacy: str = "private"
     youtube_video_id: str | None = None
     youtube_url: str | None = None
+    channel_id: str = ""
     status: str = "pending"
     workflow_run_id: str = ""
     uploaded_at: str | None = None
@@ -68,6 +69,7 @@ class PublishingStore:
         privacy: str = "private",
         youtube_video_id: str | None = None,
         youtube_url: str | None = None,
+        channel_id: str = "",
         status: str = "completed",
         workflow_run_id: str = "",
         uploaded_at: str | None = None,
@@ -92,6 +94,7 @@ class PublishingStore:
             privacy=privacy,
             youtube_video_id=youtube_video_id,
             youtube_url=youtube_url,
+            channel_id=channel_id,
             status=status,
             workflow_run_id=workflow_run_id,
             uploaded_at=uploaded_at,
