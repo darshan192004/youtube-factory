@@ -13,6 +13,8 @@ import tracemalloc
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import httpx
+
 
 @dataclass
 class BenchmarkResult:
@@ -27,6 +29,109 @@ class BenchmarkResult:
     duration_seconds: float
     audio_valid: bool
     errors: list[str] = field(default_factory=list)
+
+
+# --- Piper voice discovery (rhasspy/piper-voices on Hugging Face) ----------
+# Discovery only lists what the upstream repo actually contains; a language
+# with no candidate simply yields no rows to try, never an invented voice.
+
+PIPER_VOICES_REPO = "rhasspy/piper-voices"
+PIPER_VOICES_TREE_URL = (
+    f"https://huggingface.co/api/models/{PIPER_VOICES_REPO}/tree/main?recursive=true"
+)
+PIPER_VOICES_RESOLVE_BASE = f"https://huggingface.co/{PIPER_VOICES_REPO}/resolve/main"
+SUPPORTED_VOICE_LANGUAGES = frozenset({"en", "hi", "gu"})
+MAX_VOICE_MODEL_BYTES = 200 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class VoiceCandidate:
+    """One downloadable Piper ``.onnx`` model found in the HF tree listing."""
+
+    name: str
+    path: str
+    size_bytes: int
+
+
+def parse_voice_listing(tree_json: list[dict], language: str) -> list[VoiceCandidate]:
+    """Filter a raw HF tree listing to Piper voices for ``language``.
+
+    Keeps only ``type == "file"`` entries whose path is under
+    ``"<language>/"`` and ends with ``.onnx`` (which excludes the sibling
+    ``.onnx.json`` config files), skips models over 200 MB, dedupes by
+    voice name (file-name stem, keeping the smallest), and sorts by size
+    ascending so callers prefer the smallest/fastest model on CPU runners.
+    Unsupported languages yield no candidates.
+    """
+    if language not in SUPPORTED_VOICE_LANGUAGES:
+        return []
+    prefix = f"{language}/"
+    best_by_name: dict[str, VoiceCandidate] = {}
+    for entry in tree_json or []:
+        if not isinstance(entry, dict) or entry.get("type") != "file":
+            continue
+        path = entry.get("path")
+        if (
+            not isinstance(path, str)
+            or not path.startswith(prefix)
+            or not path.endswith(".onnx")
+        ):
+            continue
+        size_raw = entry.get("size")
+        if isinstance(size_raw, bool) or not isinstance(size_raw, (int, float)):
+            continue
+        size_bytes = int(size_raw)
+        if size_bytes < 0 or size_bytes > MAX_VOICE_MODEL_BYTES:
+            continue
+        name = Path(path).name[: -len(".onnx")]
+        if not name:
+            continue
+        candidate = VoiceCandidate(name=name, path=path, size_bytes=size_bytes)
+        existing = best_by_name.get(name)
+        if existing is None or size_bytes < existing.size_bytes:
+            best_by_name[name] = candidate
+    return sorted(best_by_name.values(), key=lambda c: (c.size_bytes, c.name))
+
+
+def discover_voices(language: str, client: httpx.Client) -> list[VoiceCandidate]:
+    """List Piper voice candidates for ``language`` from Hugging Face."""
+    if language not in SUPPORTED_VOICE_LANGUAGES:
+        return []
+    response = client.get(PIPER_VOICES_TREE_URL, timeout=30)
+    response.raise_for_status()
+    tree_json = response.json()
+    if not isinstance(tree_json, list):
+        return []
+    return parse_voice_listing(tree_json, language)
+
+
+def _stream_download(client: httpx.Client, url: str, dest: Path) -> None:
+    with client.stream("GET", url, timeout=120) as response:
+        response.raise_for_status()
+        with dest.open("wb") as handle:
+            for chunk in response.iter_bytes():
+                if chunk:
+                    handle.write(chunk)
+
+
+def download_voice(
+    candidate: VoiceCandidate, dest_dir: Path, client: httpx.Client
+) -> Path:
+    """Download ``candidate`` model + ``.onnx.json`` config into ``dest_dir``.
+
+    Files land flat in ``dest_dir`` under their file names (e.g.
+    ``en_US-lessac-high.onnx``), matching ``PiperTTSProvider`` voice
+    resolution. Returns the model path.
+    """
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    filename = Path(candidate.path).name
+    model_path = dest_dir / filename
+    config_path = dest_dir / f"{filename}.json"
+    base_url = f"{PIPER_VOICES_RESOLVE_BASE}/{candidate.path}"
+    _stream_download(client, base_url, model_path)
+    _stream_download(client, f"{base_url}.json", config_path)
+    return model_path
 
 
 def _provider_name(provider: object) -> str:

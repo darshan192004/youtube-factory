@@ -33,13 +33,29 @@ jobs:
           sudo apt-get install -y ffmpeg
 
       - name: Install dependencies
-        run: pip install -e ".[dev]" piper-onnx
+        run: pip install -e ".[dev]"
 
-      # No voice is downloaded or guessed here: voice availability is
-      # whatever config/tts.yaml actually configures. Missing/null
-      # voices are recorded as honest "blocked:" rows by the script.
+      - name: Install Piper ONNX
+        run: pip install piper-onnx
+
+      # For any language whose voice is null in config/tts.yaml, the script
+      # discovers real voices in rhasspy/piper-voices, downloads the
+      # smallest candidate into the runner workspace, and benchmarks with
+      # it. Languages with no candidates are honest "blocked:" rows.
       - name: Run piper benchmark (records blocked rows honestly)
         run: python scripts/benchmark_tts.py --provider piper --workdir .tmp-workspace/tts-benchmark
+
+      # Deliberate, time-limited exception so the owner can listen to the
+      # benchmark samples: artifact retained 7 days only. Production media
+      # never uses artifacts.
+      - name: Upload benchmark sample WAVs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tts-benchmark-samples
+          path: .tmp-workspace/tts-benchmark/sample_*.wav
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Update TTS benchmark docs from results
         run: |

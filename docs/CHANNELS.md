@@ -4,7 +4,7 @@ Three-channel setup for the multilingual factory: one Brand Channel per language
 
 | Language | Channel name | Handle | Channel ID | Status |
 |---|---|---|---|---|
-| en | FactLens Documentaries | @factlensdocs | UCEbBTOb7zFHdLqdQKOLCx8A | Created 2026-12-19; avatar, banner and bio published and verified on the public page. Sister cross-links pending HI/GU creation. |
+| en | FactLens Documentaries | @factlensdocs | UCEbBTOb7zFHdLqdQKOLCx8A | Created 2026-12-19; avatar, banner and bio published and verified. OAuth authorized and token verified against this channel (`channels.list mine=true`); `YOUTUBE_REFRESH_TOKEN_EN` + `YOUTUBE_CHANNEL_ID_EN` secrets set. Sister cross-links pending HI/GU creation. |
 | hi | SachKatha | (pending) | (pending) | Creation blocked pending video-verification approval (submitted 2026-12-19, YouTube quotes within 24h); retry creation after approval. |
 | gu | TathyaVarta | (pending) | (pending) | Same as Hindi. |
 

@@ -35,7 +35,7 @@ content:
   minimum_topic_score: 70
 
 publishing:
-  enabled: false
+  enabled: true
   initial_privacy: private
   automatic_publication: false
   require_quality_check: true

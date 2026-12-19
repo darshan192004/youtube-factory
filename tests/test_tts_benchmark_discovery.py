@@ -1,0 +1,169 @@
+"""Offline tests for Piper voice discovery in the TTS benchmark harness.
+
+All HTTP goes through ``httpx.MockTransport`` — no real network and no
+real model downloads happen here.
+"""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+
+from youtube_factory.providers.tts.benchmark import (
+    MAX_VOICE_MODEL_BYTES,
+    VoiceCandidate,
+    discover_voices,
+    download_voice,
+    parse_voice_listing,
+)
+
+MB = 1024 * 1024
+
+
+def _entry(path: str, size: int, entry_type: str = "file") -> dict:
+    return {"path": path, "size": size, "type": entry_type}
+
+
+TREE: list[dict] = [
+    _entry("en", 0, entry_type="tree"),
+    _entry("en/en_US/lessac/medium/en_US-lessac-medium.onnx", 120 * MB),
+    _entry("en/en_US/lessac/medium/en_US-lessac-medium.onnx.json", 5_000),
+    _entry("en/en_US/lessac/high/en_US-lessac-high.onnx", 63 * MB),
+    _entry("en/en_US/amy/low/en_US-amy-low.onnx", 40 * MB),
+    # Same voice name at a path that sorts later: dedupe keeps the smallest.
+    _entry("en/en_US/amy/low/nested/en_US-amy-low.onnx", 90 * MB),
+    _entry("en/en_US/huge/high/en_US-huge-high.onnx", 250 * MB),
+    _entry("de/de_DE/thorsten/high/de_DE-thorsten-high.onnx", 50 * MB),
+    _entry("hi/hi_IN/pratham/medium/hi_IN-pratham-medium.onnx", 80 * MB),
+    _entry("en/README.md", 1_000),
+    {"path": "en/en_US/lessac/high/en_US-lessac-high.onnx"},  # no size/type
+    {"path": 123, "size": 10, "type": "file"},  # malformed path
+    "not-a-dict",
+]
+
+
+def test_parse_filters_sorts_and_dedupes_en():
+    candidates = parse_voice_listing(TREE, "en")  # type: ignore[arg-type]
+    assert [c.name for c in candidates] == [
+        "en_US-amy-low",
+        "en_US-lessac-high",
+        "en_US-lessac-medium",
+    ]
+    assert [c.size_bytes for c in candidates] == [40 * MB, 63 * MB, 120 * MB]
+    assert candidates[0].path == "en/en_US/amy/low/en_US-amy-low.onnx"
+    # .onnx.json siblings, non-model files, dirs, wrong language, oversize,
+    # and malformed entries are all excluded.
+    assert all(c.path.endswith(".onnx") for c in candidates)
+    assert all(c.size_bytes <= MAX_VOICE_MODEL_BYTES for c in candidates)
+
+
+def test_parse_per_language_and_unsupported_language():
+    assert [c.name for c in parse_voice_listing(TREE, "hi")] == ["hi_IN-pratham-medium"]
+    assert parse_voice_listing(TREE, "gu") == []
+    assert parse_voice_listing(TREE, "de") == []
+    assert parse_voice_listing(TREE, "fr") == []
+    assert parse_voice_listing([], "en") == []
+
+
+def test_parse_size_boundary():
+    tree = [
+        _entry(
+            "en/en_US/exact/high/en_US-exact-high.onnx",
+            MAX_VOICE_MODEL_BYTES,
+        ),
+        _entry(
+            "en/en_US/over/high/en_US-over-high.onnx",
+            MAX_VOICE_MODEL_BYTES + 1,
+        ),
+    ]
+    assert [c.name for c in parse_voice_listing(tree, "en")] == ["en_US-exact-high"]
+
+
+def test_discover_voices_parses_mock_tree():
+    seen: dict[str, str] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        return httpx.Response(200, json=tree_payload())
+
+    def tree_payload() -> list[dict]:
+        return [
+            _entry("en/en_US/lessac/high/en_US-lessac-high.onnx", 63 * MB),
+            _entry("en/en_US/lessac/high/en_US-lessac-high.onnx.json", 4_000),
+            _entry("hi/hi_IN/pratham/medium/hi_IN-pratham-medium.onnx", 80 * MB),
+        ]
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(handler), base_url="https://huggingface.co"
+    )
+    candidates = discover_voices("en", client)
+    assert candidates == [
+        VoiceCandidate(
+            name="en_US-lessac-high",
+            path="en/en_US/lessac/high/en_US-lessac-high.onnx",
+            size_bytes=63 * MB,
+        )
+    ]
+    assert "/api/models/rhasspy/piper-voices/tree/main" in seen["url"]
+    assert "recursive=true" in seen["url"]
+
+
+def test_discover_voices_unsupported_language_makes_no_request():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("no network expected for unsupported language")
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(handler), base_url="https://huggingface.co"
+    )
+    assert discover_voices("de", client) == []
+
+
+def test_download_voice_writes_model_and_config(tmp_path):
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        requested.append(url)
+        if url.endswith(".onnx.json"):
+            return httpx.Response(200, content=b'{"audio": {"sample_rate": 22050}}')
+        if url.endswith(".onnx"):
+            return httpx.Response(200, content=b"dummy-model-bytes")
+        return httpx.Response(404, content=b"not found")
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(handler), base_url="https://huggingface.co"
+    )
+    candidate = VoiceCandidate(
+        name="en_US-lessac-high",
+        path="en/en_US/lessac/high/en_US-lessac-high.onnx",
+        size_bytes=63 * MB,
+    )
+    dest_dir = tmp_path / "nested" / "voices"
+    model_path = download_voice(candidate, dest_dir, client)
+
+    assert model_path == dest_dir / "en_US-lessac-high.onnx"
+    assert model_path.read_bytes() == b"dummy-model-bytes"
+    config_path = dest_dir / "en_US-lessac-high.onnx.json"
+    assert config_path.read_bytes() == b'{"audio": {"sample_rate": 22050}}'
+    assert any(
+        "/rhasspy/piper-voices/resolve/main/en/en_US/lessac/high/"
+        "en_US-lessac-high.onnx" in url
+        for url in requested
+    )
+    assert any(url.endswith("en_US-lessac-high.onnx.json") for url in requested)
+
+
+def test_download_voice_http_error_propagates(tmp_path):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, content=b"missing")
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(handler), base_url="https://huggingface.co"
+    )
+    candidate = VoiceCandidate(
+        name="gu-test-medium",
+        path="gu/gu_IN/test/medium/gu-test-medium.onnx",
+        size_bytes=10 * MB,
+    )
+    with pytest.raises(httpx.HTTPStatusError):
+        download_voice(candidate, tmp_path / "voices", client)
