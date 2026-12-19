@@ -12,11 +12,36 @@ def test_default_config_loads_and_is_zero_cost():
     assert s.storage.backend == "git_repository"
     assert s.storage.database_enabled is False
     assert s.storage.store_video_permanently is False
-    assert s.publishing.enabled is False
+    # Safe-publishing invariants: even when enabled, uploads default to
+    # private and never self-publish publicly.
+    assert s.publishing.enabled is True  # credentials are now configured; private test phase
     assert s.publishing.initial_privacy == "private"
     assert s.publishing.automatic_publication is False
     assert s.languages.enabled_languages() == ["en", "hi", "gu"]
     assert s.content.minimum_topic_score == 70
+
+
+def test_enabled_publishing_never_defaults_to_public(tmp_path):
+    """Zero-cost rule: enabling publishing must still force private + no auto-publication."""
+    import shutil
+    from pathlib import Path
+
+    for f in Path("config").glob("*.yaml"):
+        shutil.copy(f, tmp_path / f.name)
+    s = load_settings(str(tmp_path))
+    assert s.publishing.enabled is True
+    assert s.publishing.initial_privacy == "private"
+    assert s.publishing.automatic_publication is False
+    # A public initial_privacy is rejected when it would mean silent self-publication.
+    text = (tmp_path / "settings.yaml").read_text(encoding="utf-8")
+    (tmp_path / "settings.yaml").write_text(
+        text.replace("initial_privacy: private", "initial_privacy: public").replace(
+            "automatic_publication: false", "automatic_publication: true"
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError):
+        load_settings(str(tmp_path))
 
 
 def test_paid_service_flag_is_rejected(tmp_path):
