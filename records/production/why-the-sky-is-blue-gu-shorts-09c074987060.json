@@ -1,0 +1,21 @@
+{
+  "topic_slug": "why-the-sky-is-blue",
+  "language": "gu",
+  "format": "shorts",
+  "title": "Why the Sky Is Blue",
+  "gender": "female",
+  "tts_provider": "fake-tone",
+  "visual_provider": "procedural",
+  "status": "completed",
+  "qc_issues": [],
+  "workflow_run_id": "",
+  "created_at": "2026-12-19T11:03:07Z",
+  "qc": {
+    "passed": true,
+    "duration_seconds": 18.0,
+    "width": 1080,
+    "height": 1920,
+    "has_audio": true
+  },
+  "production_id": "why-the-sky-is-blue-gu-shorts-09c074987060"
+}
