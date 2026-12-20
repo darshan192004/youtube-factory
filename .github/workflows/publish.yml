@@ -34,6 +34,11 @@ on:
         required: false
         default: false
         type: boolean
+      languages:
+        description: "Comma-separated language subset to run (e.g. 'en'); empty = all enabled"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -79,6 +84,7 @@ jobs:
         run: |
           ARGS="--topic ${{ inputs.topic }} --provider ${{ inputs.provider }} --privacy ${{ inputs.privacy }} --publish"
           if [ "${{ inputs.generate_scripts }}" = "true" ]; then ARGS="$ARGS --generate-scripts"; fi
+          if [ -n "${{ inputs.languages }}" ]; then ARGS="$ARGS --languages ${{ inputs.languages }}"; fi
           python scripts/run_production.py $ARGS
       - name: Commit publishing records
         if: always()

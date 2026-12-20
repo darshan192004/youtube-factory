@@ -1,7 +1,7 @@
 import pytest
 
 from youtube_factory.common.errors import ConfigError
-from youtube_factory.config.settings import load_settings
+from youtube_factory.config.settings import LanguageConfig, Languages, load_settings
 
 
 def test_default_config_loads_and_is_zero_cost():
@@ -85,3 +85,28 @@ def test_unknown_language_is_rejected(tmp_path):
     (tmp_path / "languages.yaml").write_text(text + "\n  xx:\n    enabled: true\n", encoding="utf-8")
     with pytest.raises(ConfigError):
         load_settings(str(tmp_path))
+
+
+def test_languages_select_subset_and_empty():
+    s = load_settings("config")
+    # empty request = all enabled, in supported order
+    assert s.languages.select([]) == ["en", "hi", "gu"]
+    assert s.languages.select(["en"]) == ["en"]
+    assert s.languages.select(["gu", "en"]) == ["en", "gu"]  # supported order kept
+    assert s.languages.select(["en", "en"]) == ["en"]  # duplicates collapse
+
+
+def test_languages_select_rejects_unsupported_and_disabled():
+    s = load_settings("config")
+    with pytest.raises(ValueError, match="unsupported language"):
+        s.languages.select(["xx"])
+    partial = Languages(
+        languages={
+            "en": LanguageConfig(enabled=False),
+            "hi": LanguageConfig(),
+            "gu": LanguageConfig(),
+        }
+    )
+    assert partial.select([]) == ["hi", "gu"]
+    with pytest.raises(ValueError, match="not enabled"):
+        partial.select(["en"])

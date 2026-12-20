@@ -131,6 +131,27 @@ class Languages(BaseModel):
     def enabled_languages(self) -> list[str]:
         return [code for code in SUPPORTED_LANGUAGES if self.languages.get(code, LanguageConfig()).enabled]
 
+    def select(self, requested: list[str]) -> list[str]:
+        """Enabled languages restricted to ``requested`` (empty = all enabled).
+
+        Raises ``ValueError`` for unsupported or disabled codes so a run can
+        fail loudly instead of silently dropping a language.
+        """
+        enabled = self.enabled_languages()
+        if not requested:
+            return enabled
+        unsupported = [c for c in requested if c not in SUPPORTED_LANGUAGES]
+        if unsupported:
+            raise ValueError(
+                f"unsupported language(s): {unsupported}; supported: {list(SUPPORTED_LANGUAGES)}"
+            )
+        disabled = [c for c in requested if c not in enabled]
+        if disabled:
+            raise ValueError(
+                f"language(s) not enabled in config/languages.yaml: {disabled}"
+            )
+        return [c for c in enabled if c in requested]
+
 
 class Topics(BaseModel):
     categories: list[str] = Field(default_factory=list)

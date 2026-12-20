@@ -4,6 +4,7 @@ Usage:
   python scripts/run_production.py --topic why-the-sky-is-blue --provider fake
   python scripts/run_production.py --topic <slug> --provider piper --publish
   python scripts/run_production.py --topic <slug> --generate-scripts --provider piper
+  python scripts/run_production.py --topic <slug> --languages en --provider piper
 
 --generate-scripts writes fresh AI scripts from content/research/<topic>.json
 (config/ai.yaml + OPENROUTER_API_KEY; free models only) and BLOCKS with exit 2
@@ -116,13 +117,21 @@ def main() -> int:
                              "(requires OPENROUTER_API_KEY; blocks with exit 2 when unavailable)")
     parser.add_argument("--ai-config", default="config/ai.yaml",
                         help="path to config/ai.yaml (free OpenRouter models)")
+    parser.add_argument("--languages", default="",
+                        help="comma-separated subset of enabled languages to run "
+                             "(e.g. 'en'); empty = all enabled languages")
     args = parser.parse_args()
 
     configure_logging()
     root = Path(".")
     settings = load_settings("config")
     store = RecordStore(root)
-    languages = settings.languages.enabled_languages()
+    requested = [c.strip() for c in args.languages.split(",") if c.strip()]
+    try:
+        languages = settings.languages.select(requested)
+    except ValueError as exc:
+        print(f"BLOCKED: {exc}")
+        return 2
     if args.generate_scripts:
         try:
             scripts = generate_scripts_for_topic(
