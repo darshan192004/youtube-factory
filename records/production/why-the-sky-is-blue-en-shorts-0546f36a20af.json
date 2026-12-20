@@ -1,0 +1,21 @@
+{
+  "topic_slug": "why-the-sky-is-blue",
+  "language": "en",
+  "format": "shorts",
+  "title": "Why Physics Makes the Sky Blue",
+  "gender": "female",
+  "tts_provider": "piper",
+  "visual_provider": "procedural",
+  "status": "completed",
+  "qc_issues": [],
+  "workflow_run_id": "",
+  "created_at": "2026-12-20T06:39:06Z",
+  "qc": {
+    "passed": true,
+    "duration_seconds": 33.855011,
+    "width": 1080,
+    "height": 1920,
+    "has_audio": true
+  },
+  "production_id": "why-the-sky-is-blue-en-shorts-0546f36a20af"
+}
