@@ -16,8 +16,13 @@ from collections.abc import Callable
 from typing import Any
 
 import httpx
+from pydantic import ValidationError
 
-from youtube_factory.common.errors import PaidServiceBlocked, ProviderUnavailable
+from youtube_factory.common.errors import (
+    PaidServiceBlocked,
+    ProviderUnavailable,
+    ValidationIssue,
+)
 from youtube_factory.common.logging import redact
 from youtube_factory.providers.ai.base import CompletionResult
 from youtube_factory.research.reports import ResearchReport
@@ -26,6 +31,37 @@ from youtube_factory.scripting.scripts import Scene, Script
 
 logger = logging.getLogger(__name__)
 API_BASE = "https://openrouter.ai/api/v1"
+
+
+def _coerce_scene(raw: object) -> Scene:
+    """Normalize one model-produced scene into a ``Scene``.
+
+    LLMs slip ``id: 1`` (int) or ``claim_refs: "c1"`` (bare string) into
+    their JSON; coerce the harmless cases and raise ``ValidationIssue`` on
+    the rest instead of crashing with a raw pydantic traceback.
+    """
+    if not isinstance(raw, dict):
+        raise ValidationIssue(f"scene entry must be an object, got: {raw!r}")
+    data: dict[str, Any] = dict(raw)
+    for key in ("id", "narration", "visual_direction", "narration_direction"):
+        val = data.get(key)
+        if val is None:
+            data.pop(key, None)  # fall back to the model default where possible
+        elif not isinstance(val, str):
+            data[key] = str(val)
+    refs = data.get("claim_refs")
+    if refs is None:
+        data.pop("claim_refs", None)
+    elif isinstance(refs, str):
+        data["claim_refs"] = [refs]
+    elif isinstance(refs, list):
+        data["claim_refs"] = [str(r) for r in refs]
+    else:
+        raise ValidationIssue(f"scene claim_refs must be a list, got: {refs!r}")
+    try:
+        return Scene(**data)
+    except ValidationError as exc:
+        raise ValidationIssue(f"invalid scene from model: {exc}") from exc
 
 
 class OpenRouterProvider:
@@ -141,14 +177,24 @@ class OpenRouterProvider:
         )
         result = self.complete_json(prompt)
         d = result.data
-        script = Script(
-            topic_slug=report.topic_slug, language=language, fmt=fmt,
-            title=str(d.get("title") or report.title), hook=str(d.get("hook") or ""),
-            intro=str(d.get("intro") or ""),
-            scenes=[Scene(**s) for s in d.get("scenes", [])],  # type: ignore[arg-type]
-            ending=str(d.get("ending") or ""), cta=str(d.get("cta") or ""),
-            sources=[s.url for s in report.sources], provider="openrouter",
-        )
+        raw_scenes = d.get("scenes", [])
+        if not isinstance(raw_scenes, list) or not raw_scenes:
+            raise ValidationIssue(
+                f"model returned no scenes for topic {report.topic_slug!r}"
+            )
+        try:
+            script = Script(
+                topic_slug=report.topic_slug, language=language, fmt=fmt,
+                title=str(d.get("title") or report.title), hook=str(d.get("hook") or ""),
+                intro=str(d.get("intro") or ""),
+                scenes=[_coerce_scene(s) for s in raw_scenes],
+                ending=str(d.get("ending") or ""), cta=str(d.get("cta") or ""),
+                sources=[s.url for s in report.sources], provider="openrouter",
+            )
+        except ValidationError as exc:
+            raise ValidationIssue(
+                f"model returned invalid script for {report.topic_slug!r}: {exc}"
+            ) from exc
         script.estimated_duration_seconds = script.estimate_duration()
         return humanize_script(self, script)
 

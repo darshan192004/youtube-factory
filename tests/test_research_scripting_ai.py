@@ -2,7 +2,7 @@ import pytest
 
 from youtube_factory.common.errors import PaidServiceBlocked, ProviderUnavailable, ValidationIssue
 from youtube_factory.providers.ai.mock import MockAIProvider
-from youtube_factory.providers.ai.openrouter import OpenRouterProvider
+from youtube_factory.providers.ai.openrouter import OpenRouterProvider, _coerce_scene
 from youtube_factory.research.reports import (
     Claim,
     ResearchReport,
@@ -38,6 +38,26 @@ def test_report_validation_passes_with_sources_and_agreement_notes():
     report = build_research_report(_report())
     data = report.model_dump()
     assert data["claims"][0]["source_urls"] == ["https://example.org/sky"]
+
+
+def test_coerce_scene_handles_llm_json_slips():
+    # LLMs return id as int and claim_refs as a bare string — both must coerce.
+    scene = _coerce_scene(
+        {"id": 1, "narration": "Sunlight scatters.", "claim_refs": "c1"}
+    )
+    assert scene.id == "1"
+    assert scene.claim_refs == ["c1"]
+    assert scene.narration_direction  # model default kept when field omitted
+    assert _coerce_scene(
+        {"id": "s2", "narration": "More.", "visual_direction": None}
+    ).visual_direction == ""
+
+    with pytest.raises(ValidationIssue, match="must be an object"):
+        _coerce_scene("not a dict")
+    with pytest.raises(ValidationIssue, match="invalid scene from model"):
+        _coerce_scene({"id": "s3"})  # required narration missing
+    with pytest.raises(ValidationIssue, match="claim_refs must be a list"):
+        _coerce_scene({"id": "s4", "narration": "x", "claim_refs": 7})
 
 
 def test_mock_provider_builds_valid_scripts_in_each_language():
