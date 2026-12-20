@@ -108,6 +108,16 @@ def humanize_script(provider: Any, script: Script) -> Script:
             "intro": rewrite(script.intro, "intro"),
             "ending": rewrite(script.ending, "ending"),
             "cta": rewrite(script.cta, "cta"),
+            # Scene narration is the text actually spoken in the video —
+            # it must pass through the humanizer too, not just the
+            # metadata fields. visual_direction is renderer guidance that
+            # never reaches the audience, so it is left untouched.
+            "scenes": [
+                scene.model_copy(
+                    update={"narration": rewrite(scene.narration, "scene_narration")}
+                )
+                for scene in script.scenes
+            ],
             "humanized": True,
             "humanizer_version": HUMANIZER_VERSION,
         }

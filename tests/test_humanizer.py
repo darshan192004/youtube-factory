@@ -116,6 +116,8 @@ def test_humanize_script_rewrites_fields_and_preserves_scenes_and_sources():
             script.hook: "Why is the sky blue?",
             script.intro: "We look at why the sky is blue, using verified sources.",
             script.ending: "Scattered sunlight is why the sky looks blue.",
+            # Scene narration (the spoken text) must pass the humanizer too.
+            script.scenes[0].narration: "Air molecules scatter sunlight.",
         }
     )
 
@@ -126,13 +128,16 @@ def test_humanize_script_rewrites_fields_and_preserves_scenes_and_sources():
     assert result.intro == "We look at why the sky is blue, using verified sources."
     assert result.ending == "Scattered sunlight is why the sky looks blue."
     assert result.cta == ""
-    assert result.scenes == script.scenes
+    # Narration rewritten; renderer-only guidance untouched.
+    assert result.scenes[0].narration == "Air molecules scatter sunlight."
+    assert result.scenes[0].visual_direction == "sky animation"
+    assert result.scenes[0].claim_refs == ["c1"]
     assert result.sources == script.sources
     assert result.humanized is True
     assert result.humanizer_version == HUMANIZER_VERSION
     assert result.estimated_duration_seconds == result.estimate_duration()
-    # title, hook, intro, ending rewritten; empty cta skipped
-    assert fake.calls == 4
+    # title, hook, intro, ending, scene narration (empty cta skipped)
+    assert fake.calls == 5
 
 
 def test_openrouter_build_script_humanizes_fields():
@@ -209,5 +214,6 @@ def test_openrouter_build_script_humanizes_fields():
     assert script.humanized is True
     assert script.humanizer_version == HUMANIZER_VERSION
     assert script.scenes[0].narration == "Sunlight is scattered by air molecules."
-    # 1 script call + 5 humanize calls (title, hook, intro, ending, cta)
-    assert len(calls) == 6
+    # 1 script call + 6 humanize calls (title, hook, intro, ending, cta,
+    # scene narration — narration not in `rewrites` passes through intact)
+    assert len(calls) == 7
