@@ -42,6 +42,9 @@ PIPER_VOICES_TREE_URL = (
 PIPER_VOICES_RESOLVE_BASE = f"https://huggingface.co/{PIPER_VOICES_REPO}/resolve/main"
 SUPPORTED_VOICE_LANGUAGES = frozenset({"en", "hi", "gu"})
 MAX_VOICE_MODEL_BYTES = 200 * 1024 * 1024
+# HF's tree endpoint caps pages at 1000 entries and paginates via Link
+# headers; the full piper-voices tree exceeds one page.
+MAX_TREE_PAGES = 10
 
 
 @dataclass(frozen=True)
@@ -94,15 +97,28 @@ def parse_voice_listing(tree_json: list[dict], language: str) -> list[VoiceCandi
 
 
 def discover_voices(language: str, client: httpx.Client) -> list[VoiceCandidate]:
-    """List Piper voice candidates for ``language`` from Hugging Face."""
+    """List Piper voice candidates for ``language`` from Hugging Face.
+
+    Follows ``Link: rel="next"`` pagination — the tree endpoint returns at
+    most 1000 entries per page, and voices beyond the first page (such as
+    the configured ``en_US-lessac-medium``) would otherwise be missing.
+    """
     if language not in SUPPORTED_VOICE_LANGUAGES:
         return []
-    response = client.get(PIPER_VOICES_TREE_URL, timeout=30)
-    response.raise_for_status()
-    tree_json = response.json()
-    if not isinstance(tree_json, list):
-        return []
-    return parse_voice_listing(tree_json, language)
+    url: str | None = PIPER_VOICES_TREE_URL
+    collected: list[dict] = []
+    for _ in range(MAX_TREE_PAGES):
+        if url is None:
+            break
+        response = client.get(url, timeout=30)
+        response.raise_for_status()
+        tree_json = response.json()
+        if not isinstance(tree_json, list):
+            break
+        collected.extend(tree_json)
+        next_link = response.links.get("next")
+        url = next_link.get("url") if next_link else None
+    return parse_voice_listing(collected, language)
 
 
 def _stream_download(client: httpx.Client, url: str, dest: Path) -> None:

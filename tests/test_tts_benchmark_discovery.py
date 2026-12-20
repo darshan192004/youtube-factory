@@ -109,6 +109,41 @@ def test_discover_voices_parses_mock_tree():
     assert "recursive=true" in seen["url"]
 
 
+def test_discover_voices_follows_link_pagination():
+    requests_seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests_seen.append(str(request.url))
+        if "cursor=abc" in str(request.url):
+            return httpx.Response(
+                200,
+                json=[
+                    _entry("en/en_US/lessac/medium/en_US-lessac-medium.onnx", 64 * MB),
+                ],
+            )
+        return httpx.Response(
+            200,
+            json=[_entry("en/en_US/over/high/en_US-over-high.onnx", 63 * MB)],
+            headers={
+                "link": (
+                    '</api/models/rhasspy/piper-voices/tree/main'
+                    '?recursive=true&cursor=abc>; rel="next"'
+                ),
+            },
+        )
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(handler), base_url="https://huggingface.co"
+    )
+    candidates = discover_voices("en", client)
+    assert [c.name for c in candidates] == [
+        "en_US-over-high",
+        "en_US-lessac-medium",
+    ]
+    assert len(requests_seen) == 2
+    assert "cursor=abc" in requests_seen[1]
+
+
 def test_discover_voices_unsupported_language_makes_no_request():
     def handler(request: httpx.Request) -> httpx.Response:
         raise AssertionError("no network expected for unsupported language")
