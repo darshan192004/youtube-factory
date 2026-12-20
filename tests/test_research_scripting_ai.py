@@ -131,8 +131,12 @@ def test_openrouter_cycles_to_next_model_when_first_is_delisted():
 def test_openrouter_backoff_honors_retry_after_and_scales():
     import httpx
 
-    busy_429 = httpx.Response(429, headers={"retry-after": "7"})
-    assert OpenRouterProvider._backoff_seconds(0, busy_429) == 7.0
-    assert OpenRouterProvider._backoff_seconds(0, httpx.Response(429)) == 5.0
+    # 429s get a 15s-per-attempt floor so tiny Retry-After values cannot
+    # re-hit the same rate-limit window; longer Retry-After still wins.
+    assert OpenRouterProvider._backoff_seconds(0, httpx.Response(429)) == 15.0
+    assert OpenRouterProvider._backoff_seconds(0, httpx.Response(429, headers={"retry-after": "7"})) == 15.0
+    assert OpenRouterProvider._backoff_seconds(0, httpx.Response(429, headers={"retry-after": "90"})) == 90.0
+    assert OpenRouterProvider._backoff_seconds(3, httpx.Response(429)) == 60.0  # floor caps
+    # Non-429 errors keep plain exponential backoff.
     assert OpenRouterProvider._backoff_seconds(2, None) == 20.0
     assert OpenRouterProvider._backoff_seconds(9, None) == 60.0  # capped

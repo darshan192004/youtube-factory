@@ -111,16 +111,22 @@ class OpenRouterProvider:
 
     @staticmethod
     def _backoff_seconds(attempt: int, resp: httpx.Response | None) -> float:
-        """Free-tier 429s clear in seconds-to-minutes: honor Retry-After when
-        present, otherwise wait 5s, 10s, 20s, 40s, 60s (capped) instead of
-        burning the whole retry budget inside one rate-limit window."""
+        """Spread retries across rate-limit windows instead of burning the
+        budget inside one.
+
+        Free-tier 429s carry tiny ``Retry-After`` values that would re-hit the
+        same window, so 429 waits get a 15s/30s/45s/60s floor (Retry-After is
+        honored only when longer). Other errors keep plain 5s..60s exponential.
+        """
         if resp is not None and resp.status_code == 429:
+            floor = min(60.0, 15.0 * (attempt + 1))
             retry_after = resp.headers.get("retry-after")
             if retry_after:
                 try:
-                    return min(120.0, max(1.0, float(retry_after)))
+                    return max(floor, min(120.0, float(retry_after)))
                 except ValueError:
                     pass
+            return floor
         return min(60.0, 5.0 * (2 ** attempt))
 
     def build_script(self, report: ResearchReport, language: str, fmt: str) -> Script:

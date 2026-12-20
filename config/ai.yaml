@@ -6,10 +6,16 @@
 # fallback. OpenRouter's free inventory rotates — ids delist without notice
 # (llama-3.3-70b and qwen-2.5-72b did), so complete_json cycles this list
 # across retries and these entries were re-verified against
-# GET https://openrouter.ai/api/v1/models on 2026-12-20.
+# GET https://openrouter.ai/api/v1/models on 2026-12-20. Six entries because
+# free endpoints also rate-limit per-model upstream ("temporarily
+# rate-limited upstream"); cycling six spreads one generation across six
+# independent windows instead of hammering three.
 ai:
   provider: openrouter
   models:
     - "google/gemma-4-31b-it:free"
     - "z-ai/glm-5.3:free"
     - "google/gemma-4-26b-a4b-it:free"
+    - "nvidia/nemotron-3.5-super-vl:free"
+    - "prime-intellect/intellect-4:free"
+    - "nvidia/nemotron-3.5-lightning:free"
