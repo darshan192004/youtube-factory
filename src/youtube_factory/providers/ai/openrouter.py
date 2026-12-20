@@ -70,11 +70,14 @@ class OpenRouterProvider:
     def complete_json(self, prompt: str) -> CompletionResult:
         last_error: Exception | None = None
         for attempt in range(self.max_retries + 1):
+            # Cycle configured models across attempts: free-tier ids rotate
+            # off OpenRouter, so a dead first entry must fail over, not block.
+            model = self.models[attempt % len(self.models)]
             try:
                 resp = self._client.post(
                     f"{API_BASE}/chat/completions",
                     headers=self._headers(),
-                    json={"model": self.models[0],
+                    json={"model": model,
                           "messages": [{"role": "user", "content": prompt}],
                           "response_format": {"type": "json_object"}},
                     timeout=self.timeout,
@@ -89,8 +92,8 @@ class OpenRouterProvider:
                     raise ProviderUnavailable("provider returned non-object JSON")
                 usage = {k: int(v) for k, v in (payload.get("usage") or {}).items()
                          if isinstance(v, int)}
-                logger.info("openrouter usage model=%s usage=%s", self.models[0], usage)
-                return CompletionResult(data=data, model=self.models[0], usage=usage)
+                logger.info("openrouter usage model=%s usage=%s", model, usage)
+                return CompletionResult(data=data, model=model, usage=usage)
             except (ProviderUnavailable, httpx.HTTPStatusError, httpx.HTTPError, json.JSONDecodeError, KeyError) as e:
                 last_error = e
                 if attempt < self.max_retries:

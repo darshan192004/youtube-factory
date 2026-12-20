@@ -94,3 +94,35 @@ def test_openrouter_uses_injected_transport_and_never_logs_key():
     result = provider.complete_json("Say ok")
     assert result.data == {"ok": True}
     assert result.usage["prompt_tokens"] == 10
+
+
+def test_openrouter_cycles_to_next_model_when_first_is_delisted():
+    """Free-tier ids rotate off OpenRouter; a 404 must fail over, not block."""
+    import json as jsonlib
+
+    import httpx
+
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        model = jsonlib.loads(request.content)["model"]
+        seen.append(model)
+        if model == "dead/model:free":
+            return httpx.Response(404, json={"error": {"message": "Model not found"}})
+        return httpx.Response(200, json={
+            "choices": [{"message": {"content": "{\"ok\": true}"}}],
+            "usage": {"prompt_tokens": 3, "completion_tokens": 2},
+        })
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    provider = OpenRouterProvider(
+        api_key="test-key",
+        models=["dead/model:free", "alive/model:free"],
+        client=client,
+        max_retries=1,
+        sleeper=lambda _s: None,
+    )
+    result = provider.complete_json("Say ok")
+    assert seen == ["dead/model:free", "alive/model:free"]
+    assert result.model == "alive/model:free"
+    assert result.data == {"ok": True}

@@ -3,11 +3,13 @@
 # Zero-cost policy: FREE-TIER MODELS ONLY. Every model id MUST end in ":free".
 # The OpenRouter adapter validates this at runtime and refuses any paid model
 # (raises PaidServiceBlocked), so a paid id here is a hard error, not a
-# fallback. OpenRouter's free inventory rotates, so this list may change over
-# time — keep only ids that actually exist as ":free" variants, and re-check
-# before production runs.
+# fallback. OpenRouter's free inventory rotates — ids delist without notice
+# (llama-3.3-70b and qwen-2.5-72b did), so complete_json cycles this list
+# across retries and these entries were re-verified against
+# GET https://openrouter.ai/api/v1/models on 2026-12-20.
 ai:
   provider: openrouter
   models:
-    - "meta-llama/llama-3.3-70b-instruct:free"
-    - "qwen/qwen-2.5-72b-instruct:free"
+    - "google/gemma-4-31b-it:free"
+    - "z-ai/glm-5.3:free"
+    - "google/gemma-4-26b-a4b-it:free"
