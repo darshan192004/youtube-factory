@@ -48,30 +48,51 @@ def _numbers(text: str) -> list[str]:
     return sorted(re.findall(r"\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?", text))
 
 
-def humanize_text(provider: Any, text: str, language: str, kind: str = "text") -> str:
+def humanize_text(provider: Any, text: str, language: str, kind: str = "text",
+                  attempts: int = 3) -> str:
     if not text.strip():
         return text
-    prompt = (
-        "Humanize this text: rewrite it to sound like natural human writing "
-        "while preserving ALL numbers, names, and facts exactly as given.\n"
-        f"Language: {language} (rewrite in this same language; for hi/gu write "
-        "naturally in-language, not a literal word-for-word translation).\n"
-        f"Kind: {kind}\n"
-        f"Rules:\n{PATTERN_GUIDANCE}\n"
-        'Return JSON only: {"text": "<rewritten text>"}\n'
-        f"<<<TEXT\n{text}\nTEXT>>>"
+    expected = _numbers(text)
+    numbers_note = (
+        "\nCRITICAL: the text contains exactly these numbers: "
+        f"{', '.join(expected)}. The rewrite MUST contain exactly these "
+        "numbers, unchanged."
+        if expected
+        else "\nCRITICAL: the text contains NO numbers. Do not introduce any digits."
     )
-    result = provider.complete_json(prompt)
-    raw = result.data.get("text") if isinstance(result.data, dict) else None
-    if not isinstance(raw, str) or not raw.strip():
-        raise ValidationIssue(f"humanize returned empty text for kind={kind}")
-    rewritten = raw.strip()
-    if _numbers(rewritten) != _numbers(text):
-        raise ValidationIssue(
-            f"humanize altered numeric facts for kind={kind}: "
-            f"{_numbers(text)} != {_numbers(rewritten)}"
+    produced: list[str] | None = None
+    rewritten = ""
+    for attempt in range(attempts):
+        prompt = (
+            "Humanize this text: rewrite it to sound like natural human writing "
+            "while preserving ALL numbers, names, and facts exactly as given.\n"
+            f"Language: {language} (rewrite in this same language; for hi/gu write "
+            "naturally in-language, not a literal word-for-word translation).\n"
+            f"Kind: {kind}\n"
+            f"Rules:\n{PATTERN_GUIDANCE}\n"
+            f"{numbers_note}"
+            + (
+                f"\nYour previous rewrite failed the number check: it produced "
+                f"{produced} but the original contains {expected}. Keep exactly "
+                f"the original numbers."
+                if produced is not None
+                else ""
+            )
+            + '\nReturn JSON only: {"text": "<rewritten text>"}\n'
+            f"<<<TEXT\n{text}\nTEXT>>>"
         )
-    return rewritten
+        result = provider.complete_json(prompt)
+        raw = result.data.get("text") if isinstance(result.data, dict) else None
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValidationIssue(f"humanize returned empty text for kind={kind}")
+        rewritten = raw.strip()
+        produced = _numbers(rewritten)
+        if produced == expected:
+            return rewritten
+    raise ValidationIssue(
+        f"humanize altered numeric facts for kind={kind} after {attempts} attempts: "
+        f"{expected} != {produced} (original: {text[:160]!r})"
+    )
 
 
 def humanize_script(provider: Any, script: Script) -> Script:

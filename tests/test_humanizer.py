@@ -48,6 +48,36 @@ def test_humanize_text_numeric_alteration_raises():
 
     with pytest.raises(ValidationIssue, match="humanize altered numeric facts"):
         humanize_text(fake, original, "en")
+    # The guard re-asks before blocking — a stochastic rewrite gets a second
+    # chance with the exact numbers spelled out, then fails honestly.
+    assert fake.calls == 3
+    assert "previous rewrite failed the number check" in fake.prompts[1]
+    assert "42" in fake.prompts[1]
+
+
+def test_humanize_text_retry_succeeds_after_number_mismatch():
+    original = "Only 42 people attended in 1990."
+    outputs = iter(
+        ["Only forty people attended in 1990.", "42 people attended in 1990."]
+    )
+
+    class SeqProvider:
+        def __init__(self):
+            self.calls = 0
+            self.prompts: list[str] = []
+
+        def complete_json(self, prompt: str) -> CompletionResult:
+            self.calls += 1
+            self.prompts.append(prompt)
+            return CompletionResult(data={"text": next(outputs)})
+
+    fake = SeqProvider()
+
+    result = humanize_text(fake, original, "en")
+
+    assert result == "42 people attended in 1990."
+    assert fake.calls == 2
+    assert "previous rewrite failed the number check" in fake.prompts[1]
 
 
 def test_humanize_text_empty_returned_unchanged_without_call():
