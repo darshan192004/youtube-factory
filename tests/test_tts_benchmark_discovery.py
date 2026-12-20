@@ -189,6 +189,34 @@ def test_download_voice_writes_model_and_config(tmp_path):
     assert any(url.endswith("en_US-lessac-high.onnx.json") for url in requested)
 
 
+def test_download_voice_follows_cdn_redirect(tmp_path):
+    """HF resolve URLs 302 to a CDN; downloads must follow the redirect."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url.startswith("https://cdn.example/"):
+            if url.endswith(".onnx.json"):
+                return httpx.Response(200, content=b'{"audio": {"sample_rate": 22050}}')
+            return httpx.Response(200, content=b"redirected-model-bytes")
+        filename = url.rsplit("/", 1)[-1]
+        return httpx.Response(
+            302, headers={"location": f"https://cdn.example/{filename}"}
+        )
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(handler), base_url="https://huggingface.co"
+    )
+    candidate = VoiceCandidate(
+        name="en_US-lessac-medium",
+        path="en/en_US/lessac/medium/en_US-lessac-medium.onnx",
+        size_bytes=64 * MB,
+    )
+    model_path = download_voice(candidate, tmp_path / "voices", client)
+    assert model_path.read_bytes() == b"redirected-model-bytes"
+    config_path = tmp_path / "voices" / "en_US-lessac-medium.onnx.json"
+    assert config_path.read_bytes() == b'{"audio": {"sample_rate": 22050}}'
+
+
 def test_download_voice_http_error_propagates(tmp_path):
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(404, content=b"missing")

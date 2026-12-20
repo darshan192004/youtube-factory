@@ -122,7 +122,8 @@ def discover_voices(language: str, client: httpx.Client) -> list[VoiceCandidate]
 
 
 def _stream_download(client: httpx.Client, url: str, dest: Path) -> None:
-    with client.stream("GET", url, timeout=120) as response:
+    # HF resolve URLs 302-redirect to the file CDN; follow them.
+    with client.stream("GET", url, follow_redirects=True, timeout=120) as response:
         response.raise_for_status()
         with dest.open("wb") as handle:
             for chunk in response.iter_bytes():
