@@ -83,7 +83,7 @@ def produce_video(
 
         mp4_path = ws / "final.mp4"
         render_video(scene_pngs, durations, narration, mp4_path,
-                     size=size, srt_path=srt_path)
+                     size=size, srt_path=srt_path, animated=True)
 
         qc = probe_video(mp4_path, expected_size=size,
                          allow_partial=qc_allow_partial)
