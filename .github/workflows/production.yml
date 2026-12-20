@@ -72,6 +72,11 @@ jobs:
           sudo apt-get install -y -qq ffmpeg fonts-noto-core
       - name: Install Python dependencies
         run: pip install -e ".[dev]"
+      - name: Prepare Piper voices
+        if: inputs.provider == 'piper'
+        run: |
+          pip install piper-onnx
+          python scripts/prepare_piper_voices.py --voice-dir .tmp-workspace/piper-voices
       - name: Produce videos
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}

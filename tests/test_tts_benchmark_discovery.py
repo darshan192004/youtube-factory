@@ -14,6 +14,7 @@ from youtube_factory.providers.tts.benchmark import (
     VoiceCandidate,
     discover_voices,
     download_voice,
+    ensure_configured_voice_downloaded,
     parse_voice_listing,
 )
 
@@ -167,3 +168,70 @@ def test_download_voice_http_error_propagates(tmp_path):
     )
     with pytest.raises(httpx.HTTPStatusError):
         download_voice(candidate, tmp_path / "voices", client)
+
+
+def test_ensure_configured_voice_downloads_when_model_absent(tmp_path):
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url.endswith(".onnx.json"):
+            return httpx.Response(200, content=b'{"audio": {"sample_rate": 22050}}')
+        if url.endswith(".onnx"):
+            return httpx.Response(200, content=b"dummy-model-bytes")
+        if "tree/main" in url:
+            return httpx.Response(
+                200,
+                json=[
+                    _entry("en/en_US/lessac/medium/en_US-lessac-medium.onnx", 63 * MB),
+                    _entry(
+                        "en/en_US/lessac/medium/en_US-lessac-medium.onnx.json", 4_000
+                    ),
+                ],
+            )
+        return httpx.Response(404, content=b"not found")
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(handler), base_url="https://huggingface.co"
+    )
+    dest = tmp_path / "voices"
+    model_path = ensure_configured_voice_downloaded(
+        "en_US-lessac-medium", "en", dest, client
+    )
+    assert model_path == dest / "en_US-lessac-medium.onnx"
+    assert model_path.read_bytes() == b"dummy-model-bytes"
+    assert (dest / "en_US-lessac-medium.onnx.json").exists()
+
+
+def test_ensure_configured_voice_noop_when_model_present(tmp_path):
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        raise AssertionError("no network expected when model already present")
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(handler), base_url="https://huggingface.co"
+    )
+    dest = tmp_path / "voices"
+    dest.mkdir()
+    (dest / "en_US-lessac-medium.onnx").write_bytes(b"already-there")
+    model_path = ensure_configured_voice_downloaded(
+        "en_US-lessac-medium", "en", dest, client
+    )
+    assert model_path == dest / "en_US-lessac-medium.onnx"
+    assert model_path.read_bytes() == b"already-there"
+    assert calls == []
+
+
+def test_ensure_configured_voice_raises_when_not_in_tree(tmp_path):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "tree/main" in str(request.url):
+            return httpx.Response(200, json=[])
+        return httpx.Response(404, content=b"missing")
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(handler), base_url="https://huggingface.co"
+    )
+    with pytest.raises(RuntimeError, match="configured voice"):
+        ensure_configured_voice_downloaded(
+            "en_US-nonexistent-medium", "en", tmp_path / "voices", client
+        )

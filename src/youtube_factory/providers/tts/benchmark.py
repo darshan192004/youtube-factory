@@ -134,6 +134,30 @@ def download_voice(
     return model_path
 
 
+def ensure_configured_voice_downloaded(
+    voice_name: str, language: str, dest_dir: Path, client: httpx.Client
+) -> Path:
+    """Download a *configured* Piper voice if its model is not already present.
+
+    The benchmark/production runners have no cached model files, so a voice
+    that is configured in ``config/tts.yaml`` still needs its ``.onnx``
+    fetched before synthesis. No-op when the model file already exists in
+    ``dest_dir``; raises when the voice name is not in the upstream tree.
+    """
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    expected_model = dest_dir / f"{voice_name}.onnx"
+    if expected_model.exists():
+        return expected_model
+    candidates = discover_voices(language, client)
+    match = next((c for c in candidates if c.name == voice_name), None)
+    if match is None:
+        raise RuntimeError(
+            f"configured voice {voice_name!r} not found in rhasspy/piper-voices for {language!r}"
+        )
+    return download_voice(match, dest_dir, client)
+
+
 def _provider_name(provider: object) -> str:
     name = getattr(provider, "name", None)
     return str(name) if name else "unknown"

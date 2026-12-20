@@ -45,6 +45,7 @@ from youtube_factory.providers.tts.benchmark import (
     PIPER_VOICES_TREE_URL,
     VoiceCandidate,
     download_voice,
+    ensure_configured_voice_downloaded,
     parse_voice_listing,
 )
 
@@ -147,10 +148,16 @@ def _run_piper(
         voice_dir if voice_dir is not None else workdir / "piper-voices"
     )
 
-    # For every language with a null configured voice, discover real Piper
-    # candidates upstream and download the smallest one (fastest on a CPU
-    # runner). No candidates or a failed download stays an honest blocked
-    # row below — never a guessed/invented voice.
+    # 1) Every *configured* voice (en in the repo config) must have its
+    #    .onnx model downloaded on this runner — the config names a voice
+    #    but no model file exists locally/CI. No-op if already present.
+    # 2) For every language with a null configured voice, discover real
+    #    Piper candidates upstream and download the smallest one (fastest
+    #    on a CPU runner). No candidates or a failed download stays an
+    #    honest blocked row below — never a guessed/invented voice.
+    configured_errors: dict[str, str] = {}
+    discovered: dict[str, VoiceCandidate] = {}
+    discovery_errors: dict[str, str] = {}
     languages_needing_voice = list(
         dict.fromkeys(
             language
@@ -158,14 +165,29 @@ def _run_piper(
             if not voice_map.voice_for(language, gender)
         )
     )
-    discovered: dict[str, VoiceCandidate] = {}
-    discovery_errors: dict[str, str] = {}
-    if languages_needing_voice:
+    if languages_needing_voice or any(
+        voice_map.voice_for(language, gender) for language, gender in SAMPLE_PLAN
+    ):
         resolved_voice_dir.mkdir(parents=True, exist_ok=True)
         owns_client = client is None
         http_client = client if client is not None else httpx.Client()
         try:
             candidates_by_language = _discover_candidates_by_language(http_client)
+            for language, gender in SAMPLE_PLAN:
+                voice = voice_map.voice_for(language, gender)
+                if voice and language not in configured_errors:
+                    try:
+                        ensure_configured_voice_downloaded(
+                            voice, language, resolved_voice_dir, http_client
+                        )
+                        print(
+                            f"ensured piper voice for {language}: {voice} "
+                            f"-> {resolved_voice_dir / f'{voice}.onnx'}"
+                        )
+                    except Exception as exc:  # noqa: BLE001 - blocked rows
+                        configured_errors[language] = (
+                            f"blocked: configured voice download failed: {exc}"
+                        )
             for language in languages_needing_voice:
                 candidates = candidates_by_language.get(language, [])
                 if not candidates:
@@ -216,6 +238,11 @@ def _run_piper(
                     )
                 )
                 continue
+        elif language in configured_errors:
+            results.append(
+                _blocked_result("piper", language, gender, voice, configured_errors[language])
+            )
+            continue
         sample_results = run_benchmark(
             provider,
             [(language, gender, SENTENCES[language], voice)],
