@@ -126,3 +126,13 @@ def test_openrouter_cycles_to_next_model_when_first_is_delisted():
     assert seen == ["dead/model:free", "alive/model:free"]
     assert result.model == "alive/model:free"
     assert result.data == {"ok": True}
+
+
+def test_openrouter_backoff_honors_retry_after_and_scales():
+    import httpx
+
+    busy_429 = httpx.Response(429, headers={"retry-after": "7"})
+    assert OpenRouterProvider._backoff_seconds(0, busy_429) == 7.0
+    assert OpenRouterProvider._backoff_seconds(0, httpx.Response(429)) == 5.0
+    assert OpenRouterProvider._backoff_seconds(2, None) == 20.0
+    assert OpenRouterProvider._backoff_seconds(9, None) == 60.0  # capped

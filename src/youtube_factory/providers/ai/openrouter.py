@@ -32,7 +32,7 @@ class OpenRouterProvider:
     name = "openrouter"
 
     def __init__(self, api_key: str | None = None, models: list[str] | None = None,
-                 client: httpx.Client | None = None, max_retries: int = 3,
+                 client: httpx.Client | None = None, max_retries: int = 5,
                  timeout: float = 60.0, sleeper: Callable[[float], None] = time.sleep):
         self.api_key = api_key if api_key is not None else os.environ.get("OPENROUTER_API_KEY", "")
         self.models = models or []
@@ -73,6 +73,7 @@ class OpenRouterProvider:
             # Cycle configured models across attempts: free-tier ids rotate
             # off OpenRouter, so a dead first entry must fail over, not block.
             model = self.models[attempt % len(self.models)]
+            resp: httpx.Response | None = None
             try:
                 resp = self._client.post(
                     f"{API_BASE}/chat/completions",
@@ -83,7 +84,12 @@ class OpenRouterProvider:
                     timeout=self.timeout,
                 )
                 if resp.status_code == 429 or resp.status_code >= 500:
-                    raise ProviderUnavailable(f"provider busy (HTTP {resp.status_code})")
+                    # Preserve the provider's own reason (rate limit window vs
+                    # outage) — str(HTTPStatusError) drops the body.
+                    raise ProviderUnavailable(
+                        f"provider busy (HTTP {resp.status_code}): "
+                        f"{redact(resp.text[:300])}"
+                    )
                 resp.raise_for_status()
                 payload: dict[str, Any] = resp.json()
                 content = payload["choices"][0]["message"]["content"]
@@ -97,11 +103,25 @@ class OpenRouterProvider:
             except (ProviderUnavailable, httpx.HTTPStatusError, httpx.HTTPError, json.JSONDecodeError, KeyError) as e:
                 last_error = e
                 if attempt < self.max_retries:
-                    self.sleeper(0.5 * (2 ** attempt))
+                    self.sleeper(self._backoff_seconds(attempt, resp))
                     continue
                 raise ProviderUnavailable(
                     f"OpenRouter request failed after retries: {redact(str(e))}") from e
         raise ProviderUnavailable(f"OpenRouter request failed: {redact(str(last_error))}")
+
+    @staticmethod
+    def _backoff_seconds(attempt: int, resp: httpx.Response | None) -> float:
+        """Free-tier 429s clear in seconds-to-minutes: honor Retry-After when
+        present, otherwise wait 5s, 10s, 20s, 40s, 60s (capped) instead of
+        burning the whole retry budget inside one rate-limit window."""
+        if resp is not None and resp.status_code == 429:
+            retry_after = resp.headers.get("retry-after")
+            if retry_after:
+                try:
+                    return min(120.0, max(1.0, float(retry_after)))
+                except ValueError:
+                    pass
+        return min(60.0, 5.0 * (2 ** attempt))
 
     def build_script(self, report: ResearchReport, language: str, fmt: str) -> Script:
         included = [c for c in report.claims if c.include]
