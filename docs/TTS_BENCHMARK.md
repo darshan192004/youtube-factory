@@ -62,17 +62,18 @@ Audio validation per sample: file exists, duration > 0, sample rate/channels
 as expected, not silent, no heavy clipping, not corrupt.
 
 <!-- tts-benchmark-results -->
-## Measured results
 
-One real English voice is verified **locally on D:** (not yet re-measured
-on a GitHub Actions runner; the workflow below still does that gate for
-this repo). hi and gu have **no measured voice** and remain `blocked`
-until a real, non-gated free voice is benchmarked for them — no voice name
-is claimed for those editions.
+## Measured results (latest successful benchmark run)
 
 | Provider | Model | Voice | Lang | Gender | Success | Gen. time (s) | Peak RAM | Out duration (s) | Audio validation | Notes/errors |
 |---|---|---|---|---|---|---|---|---|---|---|
-| piper-onnx | en_US-lessac-medium | en_US-lessac-medium | en | female | yes | 7.129 | - | 5.28 | yes | verified locally on D:; needs PYTHONUTF8=1 on Windows (piper-onnx 1.0.6 opens config with default locale encoding); same stem set for en male (Piper is largely gender-neutral per voice) |
+| piper | piper | en_US-lessac-medium | en | male | yes | 2.980 | 31.44 MB | 2.32 | yes |  |
+| piper | piper | en_US-lessac-medium | en | female | yes | 0.571 | 3.73 MB | 2.32 | yes |  |
+| piper | piper | - | hi | male | no | 0.000 | - | 0.00 | no | blocked: no piper voice candidates found for language 'hi' in rhasspy/piper-voices |
+| piper | piper | - | hi | female | no | 0.000 | - | 0.00 | no | blocked: no piper voice candidates found for language 'hi' in rhasspy/piper-voices |
+| piper | piper | - | gu | male | no | 0.000 | - | 0.00 | no | blocked: no piper voice candidates found for language 'gu' in rhasspy/piper-voices |
+| piper | piper | - | gu | female | no | 0.000 | - | 0.00 | no | blocked: no piper voice candidates found for language 'gu' in rhasspy/piper-voices |
+
 <!-- /tts-benchmark-results -->
 
 ## Selection rule
