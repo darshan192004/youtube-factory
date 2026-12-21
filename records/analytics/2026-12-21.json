@@ -1,0 +1,29 @@
+{
+  "generated_at": "2026-12-21T10:22:31Z",
+  "source": "youtube_analytics_api",
+  "metrics": [
+    {
+      "video_id": "Of2ei6XhO_E",
+      "views": 0,
+      "likes": 0,
+      "comments": 0,
+      "estimated_minutes_watched": 0,
+      "average_view_duration": 0,
+      "impressions": null,
+      "ctr": null,
+      "fetched_at": "2026-12-21T10:22:31Z"
+    },
+    {
+      "video_id": "Qco1eU80_t4",
+      "views": 1,
+      "likes": 0,
+      "comments": 0,
+      "estimated_minutes_watched": 0,
+      "average_view_duration": 0,
+      "impressions": null,
+      "ctr": null,
+      "fetched_at": "2026-12-21T10:22:31Z"
+    }
+  ],
+  "errors": []
+}
